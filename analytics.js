@@ -5,7 +5,25 @@
 window.FRAnalytics = (() => {
   'use strict';
   const MEASUREMENT_ID = 'G-NWF62KKXW9'; // GA4 property "Flappy Reps", web stream flappyreps.com
-  const enabled = /^G-[A-Z0-9]{6,}$/i.test(MEASUREMENT_ID) && location.hostname !== 'localhost';
+  // Owner opt-out: open the site once with ?me=1 on each of your devices and that browser is never
+  // counted again (?me=0 undoes it). Stored in localStorage, so it survives reloads and updates.
+  const OPT_OUT_KEY = 'pushup-bird-notrack';
+  let optedOut = false;
+  try {
+    const me = new URLSearchParams(location.search).get('me');
+    if (me === '1') localStorage.setItem(OPT_OUT_KEY, '1');
+    if (me === '0') localStorage.removeItem(OPT_OUT_KEY);
+    optedOut = localStorage.getItem(OPT_OUT_KEY) === '1';
+    if (me === '1' || me === '0') {
+      const note = document.createElement('div');
+      note.textContent = me === '1' ? 'This device is no longer counted in Flappy Reps analytics.' : 'This device is counted in analytics again.';
+      note.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;background:#111;color:#fff;font:600 14px system-ui,sans-serif;padding:10px 16px;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.4)';
+      const show = () => { document.body.appendChild(note); setTimeout(() => note.remove(), 4000); };
+      document.body ? show() : addEventListener('DOMContentLoaded', show);
+      const u = new URL(location.href); u.searchParams.delete('me'); history.replaceState(null, '', u);
+    }
+  } catch { /* storage blocked: track as normal */ }
+  const enabled = /^G-[A-Z0-9]{6,}$/i.test(MEASUREMENT_ID) && location.hostname !== 'localhost' && !optedOut;
   if (enabled) {
     const s = document.createElement('script');
     s.async = true; s.src = `https://www.googletagmanager.com/gtag/js?id=${MEASUREMENT_ID}`;
