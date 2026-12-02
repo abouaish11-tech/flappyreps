@@ -107,8 +107,9 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
 - Rep rhythm (since 2026-11-12, the user's call; `REP_RHYTHM`, `?rhythm=0` restores random heights):
   push-up/squat gaps (solo, daily, duels; not plank) sit at the very top, the very bottom or the middle
   of the bird's range, planned one pipe ahead by `courseNext()` (state in `course`, reset in
-  `resetRun()`): from an end, 60% the other end (full rep) else the middle; from the middle, 70% on to
-  the other end, 30% back (half rep); never two middles in a row; first gap at the top. Spacing depends
+  `resetRun()`): from an end, 55% the middle else the other end (full rep); from the middle, 25% another
+  middle, else an end (60% the one you weren't at); ~42% of gaps are middles, anywhere in the central 30% of
+  the range (more middles since 2026-12-02, the user's ask); first gap at the top. Spacing depends
   on the swing: `SPAWN_FULL` 2800 before a top↔bottom swing, `SPAWN_HALF` 2000 before a swing to or from
   the middle (varied 2026-11-16 at the user's request: the strict top/bottom alternation of 11-12 felt
   static). Top/bottom gaps put their open end 20 units + 1-4.5% of H past the bird's extreme
@@ -116,8 +117,13 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   Speed cap `MAX_SPEED_MULT` 2.0 (was 2.2). Solo bosses take a level too (slide = middle, wide = low),
   and the pipe after the wide boss is pushed back by the boss's extra width: it used to arrive right at
   its exit and both of the user's 49-point squat runs died there. Planning draws a second random number
-  per pipe (`duelRand(100000 + i)` in duels). Daily ghosts use `pushup-bird-ghost3:` (courses changed).
+  per pipe (`duelRand(100000 + i)` in duels). Daily ghosts use `pushup-bird-ghost4:` (courses changed).
   Bench: `rhythmtest.js` (keyboard autopilot; `SECS`, `SHOTS`).
+- Push-up response curve (2026-12-02, `PU_TOP_SNAP` 0.15, `PU_BOT_SNAP` 0.06, `PU_GAMMA` 1.3, in `mapRaw()`
+  after the dead zone; push-ups only, not with `?exact=1`): the top 15% of the travel counts as fully up, the
+  last 6% as fully down, and a gentle curve makes the start of the descent move the bird less. The user's Dec 1
+  run: his normal "up" sat 10-25% below full lockout, leaving the bird ~20% down, and a little lowering dropped
+  it fast. Bench: `depthmap.js` (depth -> bird table for recorded and replayed runs).
 - Dead zone (`BACKLASH` 0.08 of the full range since 2026-11-18, was 0.15, which made the bird hang back, `blN`, reset with `resetCal()` and after 1 s without a
   pose): the bird ignores back-and-forth wiggles smaller than that and the rest is rescaled so a full
   rep still reaches the top and bottom. The user's Nov runs (after `CAL_MIN_RANGE` dropped to 0.07)

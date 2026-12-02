@@ -119,7 +119,8 @@
   // gaps without a real rep). Replayed: wiggles now move it 0-3%, full reps unchanged.
   const BACKLASH = 0.08;            // was 0.15: with the fixed scale (below) wiggles no longer get stretched,
                                    // and 0.15 made the bird hang back when the player really moved
-  const REP_RHYTHM = new URLSearchParams(location.search).get('rhythm') !== '0';   // top/bottom gaps (?rhythm=0: random heights)
+  const PU_TOP_SNAP = 0.15, PU_BOT_SNAP = 0.06, PU_GAMMA = 1.3;   // push-up response curve (see mapRaw)
+  const REP_RHYTHM =new URLSearchParams(location.search).get('rhythm') !== '0';   // top/bottom gaps (?rhythm=0: random heights)
   let blN = null;
   const PLAY_TOP = 0.10;           // mapped bird range (fractions of H), bottom is above the ground
   const HOLD_GAIN = 2.0;           // plank: bird moves this many times the hip movement (2.2 let tracking
@@ -469,6 +470,14 @@
     }
     blN = blN === null ? norm : Math.min(norm + BACKLASH / 2, Math.max(norm - BACKLASH / 2, blN));
     norm = Math.min(1, Math.max(0, (blN - BACKLASH / 2) / (1 - BACKLASH)));
+    if (mode === 'pushup' && !EXACT) {
+      // Push-up feel (2026-12-02, the user's Dec 1 run): his normal "up" sits 10-25% below his full
+      // lockout, which left the bird ~20% down, and the first bit of lowering dropped it fast. The top
+      // PU_TOP_SNAP of the travel now counts as fully up (the last PU_BOT_SNAP as fully down) and a
+      // gentle curve (PU_GAMMA) makes the start of the descent move the bird less; full depth still
+      // reaches the bottom.
+      norm = Math.pow(Math.min(1, Math.max(0, (norm - PU_TOP_SNAP) / (1 - PU_TOP_SNAP - PU_BOT_SNAP))), PU_GAMMA);
+    }
     const bottom = groundTop() / H - 0.08;
     const out = PLAY_TOP + norm * (bottom - PLAY_TOP);
     if (reach.lo === null) { reach.lo = out; reach.hi = out; }
@@ -898,7 +907,7 @@
   const todayLabel = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
   function dailySeed() { let h = 2166136261; for (const c of todayKey() + ':' + mode) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
   const dailyBestKey = () => `pushup-bird-daily:${mode}:${todayKey()}`;
-  const ghostKey = () => `pushup-bird-ghost3:${mode}:${todayKey()}`;   // 2: courses changed (rep rhythm, then varied levels)
+  const ghostKey = () => `pushup-bird-ghost4:${mode}:${todayKey()}`;   // 2: courses changed (rep rhythm, then varied levels)
   const dailyBest = () => Number(localStorage.getItem(dailyBestKey()) || 0);
   const GHOST_STEP_MS = 50;
   let ghost = null;                 // { seed, score, ys: [y/H every 50 ms], endMs } — today's best daily run
@@ -917,7 +926,7 @@
     // Old days' ghosts are dead weight.
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (k && k.startsWith('pushup-bird-ghost') && !(k.startsWith('pushup-bird-ghost3:') && k.endsWith(todayKey()))) localStorage.removeItem(k);
+      if (k && k.startsWith('pushup-bird-ghost') && !(k.startsWith('pushup-bird-ghost4:') && k.endsWith(todayKey()))) localStorage.removeItem(k);
     }
   }
 
@@ -1167,15 +1176,16 @@
   resetExtras();
 
   // ---------- Course shape (rep rhythm) ----------
-  // Gap levels: 0 = very top, 0.5 = middle, 1 = very bottom. From an end, 60% of the time the next gap
-  // is the other end (a full rep), otherwise the middle; from the middle it goes to an end, usually the
-  // one you weren't at (so the middle is a half-way stop), sometimes back (a half rep). Never two middles
-  // in a row. Solo bosses: the sliding gap sits mid, the wide one low. The first gap is at the top.
+  // Gap levels: 0 = very top, 0.5 = middle, 1 = very bottom. More middles since 2026-12-02 (the user: "poles in
+  // the middle, a bit random: middle, up, middle, down, up"): from an end, 55% the middle, else the other end
+  // (a full rep); from the middle, 25% another middle at a different height, else an end (60% the one you
+  // weren't at). About 42% of gaps are middles (was ~29%). Solo bosses: the sliding gap sits mid, the wide one
+  // low. The first gap is at the top. Middle gaps sit anywhere in the central 30% of the bird's range.
   const course = { next: 0, lastExt: 1 };
   function courseNext(cur, i, r) {
     if (!duel.on && i % 25 === 0) return (i / 25) % 2 === 1 ? 0.5 : 1;
-    if (cur === 0.5) return r < 0.3 ? course.lastExt : 1 - course.lastExt;
-    return r < 0.6 ? 1 - cur : 0.5;
+    if (cur === 0.5) return r < 0.25 ? 0.5 : r < 0.25 + 0.75 * 0.6 ? 1 - course.lastExt : course.lastExt;
+    return r < 0.55 ? 0.5 : 1 - cur;
   }
 
   // ---------- Game control ----------
@@ -1411,7 +1421,7 @@
         const clear = 20 * unit + H * (0.01 + rnd * 0.035);
         cy = level === 0 ? topY - clear + gap / 2
            : level === 1 ? botY + clear - gap / 2
-           : (topY + botY) / 2 + (rnd - 0.5) * 0.12 * (botY - topY);
+           : (topY + botY) / 2 + (rnd - 0.5) * 0.3 * (botY - topY);
         if (level !== 0.5) course.lastExt = level;
         course.next = courseNext(level, idx + 1, rnd2);
         if (tune.spawnMs == null) spawnTimer = Math.abs(course.next - level) > 0.75 ? SPAWN_FULL : SPAWN_HALF;
