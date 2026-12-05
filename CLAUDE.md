@@ -281,7 +281,9 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
 - Analytics (`analytics.js`, global `FRAnalytics`): GA4 via gtag, OFF until
   `MEASUREMENT_ID` is set (also off on localhost). Events: `play_start_<mode>`
   (in `toCountdown`), `run_end_<mode>` with `value` = score (in `toOver`),
-  `clip_share`, `camera_denied`, `paywall_shown`, `quit`. Owner opt-out (2026-11-23): `?me=1` sets localStorage
+  `clip_share`, `camera_denied`, `paywall_shown`, `quit`. `play_start_*`/`run_end_*` carry `player` (the random
+  per-browser `pushup-bird-pid`, shared with duels; GA4 event-scoped custom dimension "player", registered
+  2026-12-05) so the dashboard's "How many games each player played" can count games per player. Owner opt-out (2026-11-23): `?me=1` sets localStorage
   `pushup-bird-notrack` and that browser never loads GA again (`?me=0` undoes it, a toast confirms). The dashboard at
   `~/FlappyRepsSocialDashboard` (http://127.0.0.1:4167, Website tab) reads them through the GA4 API and
   leaves out Egypt (the owner's own past visits).
