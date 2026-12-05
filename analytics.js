@@ -33,14 +33,21 @@ window.FRAnalytics = (() => {
     gtag('js', new Date());
     gtag('config', MEASUREMENT_ID, { anonymize_ip: true, send_page_view: true });
   }
+  // Anonymous per-browser id (the same random id duels use), sent with game events so the dashboard
+  // can count how many games each player played. Random, not personal; GA custom dimension "player".
+  let player = '';
+  try {
+    player = localStorage.getItem('pushup-bird-pid') || '';
+    if (!player) { player = Math.random().toString(36).slice(2, 12); localStorage.setItem('pushup-bird-pid', player); }
+  } catch { /* storage blocked: no id */ }
   function track(name, params) {
     if (!enabled || typeof window.gtag !== 'function') return;
     try { gtag('event', name, params || {}); } catch { /* ignore */ }
   }
   return {
     enabled,
-    playStart: (mode) => track(`play_start_${mode}`, { mode }),
-    runEnd: (mode, score) => track(`run_end_${mode}`, { mode, value: Math.max(0, Number(score) || 0), score }),
+    playStart: (mode) => track(`play_start_${mode}`, { mode, player }),
+    runEnd: (mode, score) => track(`run_end_${mode}`, { mode, value: Math.max(0, Number(score) || 0), score, player }),
     clipShare: (mode, score) => track('clip_share', { mode, score }),
     cameraDenied: () => track('camera_denied'),
     paywallShown: () => track('paywall_shown'),
