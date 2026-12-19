@@ -2102,7 +2102,7 @@
       const tag = lastRank === 1 && score > 0 ? 'NEW #1!' : lastRank > 0 ? `#${lastRank} ALL-TIME` : 'BEST ' + fmtScore(mode, best);
       text(tag, W / 2, py0 + 94 * unit, 11 * unit, ink);
       lines.forEach((l, i) => text(l, W / 2, py0 + 128 * unit + i * lh, Math.min(12 * unit, (pw - 30 * unit) / (l.length * 1.02)), ink));
-      text('PLAY FREE AT FLAPPYREPS.COM', W / 2, py0 + ph - 20 * unit, 12 * unit, { fill: '#e0432b', stroke: '#ded895' });
+      text('PLAY AT FLAPPYREPS.COM', W / 2, py0 + ph - 20 * unit, 12 * unit, { fill: '#e0432b', stroke: '#ded895' });
       const left = Math.max(0, Math.ceil((OVER_MS - stateTimer) / 1000));
       text(`NEXT RUN IN ${left}s · TAP TO GO NOW`, W / 2, py0 + ph + 26 * unit, 9 * unit, { fill: '#fff' });
       if (againTimer) againTimer.textContent = `auto in ${left}s`;

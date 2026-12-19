@@ -179,8 +179,10 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   granted it), so `revalidateDays` is `0` — re-check with Polar on every page load —
   with a short `graceDays` (2) for offline tolerance, so a Day Pass actually re-locks
   within about a day instead of riding a grace window sized for monthly billing.
-  `gate` is `'runs'` (`freeRuns: 1` — one free run then paywall, counted in
-  `pushup-bird-starts`), `'modes'` (`freeModes` free, others tagged PRO) or `'all'`.
+  `gate` is `'all'` since 2026-12-19 (the user's call: no free play; the ✕ stays so players can go back to
+  the menu, and the site copy/JSON-LD/llms.txt say it is a paid game, no free offer). Other options: `'runs'`
+  (`freeRuns` per day, counted in `pushup-bird-starts`; was 1 free run a day until 2026-12-19) or `'modes'`
+  (`freeModes` free, others tagged PRO). Duels stay free (no paywall check).
   `script.js` calls `Paywall.canPlay(mode)` from the intro Play button and the
   ready→countdown transition, `Paywall.noteStart()` in `toCountdown()`, and
   `Paywall.isProMode()` for the tags. Polar doesn't put the key in the redirect URL

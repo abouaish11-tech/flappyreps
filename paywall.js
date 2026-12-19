@@ -29,8 +29,8 @@ window.Paywall = (() => {
       { name: 'Day Pass', price: '$1.99', note: '24 hours', productId: '2778d57c-87c5-4157-88ff-6f6965919b00' },
       { name: 'Pro', price: '$4.99', note: '/ month', productId: '5a037755-d0a1-499a-821f-bcf637ebb3c4' },
     ],
-    gate: 'runs',                         // 'runs' | 'modes' | 'all'
-    freeRuns: 1,                          // per day, when gate is 'runs' — one free run, then pay
+    gate: 'all',                          // 'runs' | 'modes' | 'all' — 'all' since 2026-12-19: no free runs
+    freeRuns: 1,                          // per day, when gate is 'runs'
     freeModes: ['pushup'],                // always free, when gate is 'modes'
     revalidateDays: 0,                    // re-check with Polar on every page load
     graceDays: 2,                         // keep working offline this long after the last good check
@@ -137,10 +137,10 @@ window.Paywall = (() => {
     el.title.textContent = u ? 'YOU\'RE PRO' : 'UNLOCK FLAPPY REPS';
     const why = PAYWALL.gate === 'runs' ? `Free play is ${PAYWALL.freeRuns} runs a day. ${runsLeft()} left today.`
               : PAYWALL.gate === 'modes' ? 'Push-ups are free. Squats and plank are Pro.'
-              : 'Flappy Reps is a paid game.';
+              : 'Unlock Flappy Reps to play.';
     el.why.textContent = u ? 'Thanks for supporting the game.' : why;
     el.buy.hidden = u; el.keyRow.hidden = u; el.forget.hidden = !u;
-    el.close.hidden = !u && PAYWALL.gate === 'all';
+    el.close.hidden = false;              // always closable: back to the menu, still can't play
   }
   function show(reason) {
     if (!el.root) return;

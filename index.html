@@ -40,9 +40,8 @@
         "operatingSystem": "Any, runs in a modern web browser",
         "browserRequirements": "Requires a camera and a modern browser (Chrome, Safari, Edge or Firefox).",
         "playMode": "SinglePlayer",
-        "isAccessibleForFree": true,
+        "isAccessibleForFree": false,
         "offers": [
-          { "@type": "Offer", "name": "Free play", "price": "0", "priceCurrency": "USD", "description": "One free run per day." },
           { "@type": "Offer", "name": "Day Pass", "price": "1.99", "priceCurrency": "USD", "description": "Unlimited play for 24 hours." },
           { "@type": "Offer", "name": "Pro", "price": "4.99", "priceCurrency": "USD", "description": "Unlimited play, billed monthly, cancel anytime." }
         ]
@@ -54,7 +53,7 @@
           { "@type": "Question", "name": "Is there a game you control with push-ups?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Flappy Reps is a Flappy Bird style game in your browser where push-ups control the bird. Your camera tracks your shoulders: go down and the bird drops, push up and it rises through the pipes. It also has squat and plank modes." } },
           { "@type": "Question", "name": "How does Flappy Reps track my body?", "acceptedAnswer": { "@type": "Answer", "text": "It runs Google's MediaPipe Pose model inside your browser to find your shoulders (push-ups) or hips (squats and plank) in each camera frame, then maps their height onto the bird." } },
           { "@type": "Question", "name": "Is my camera video uploaded anywhere?", "acceptedAnswer": { "@type": "Answer", "text": "No. The video is processed on your own device and never leaves it. There is no account and nothing to install." } },
-          { "@type": "Question", "name": "Is Flappy Reps free?", "acceptedAnswer": { "@type": "Answer", "text": "Your first run each day is free. For unlimited play there is a $1.99 Day Pass (24 hours) or Pro at $4.99 per month, cancel anytime." } },
+          { "@type": "Question", "name": "Is Flappy Reps free?", "acceptedAnswer": { "@type": "Answer", "text": "Flappy Reps is a paid game: a $1.99 Day Pass (24 hours) or Pro at $4.99 per month, cancel anytime." } },
           { "@type": "Question", "name": "What do I need to play?", "acceptedAnswer": { "@type": "Answer", "text": "A phone or laptop with a camera and a modern browser. No equipment, no app download, no account. Open flappyreps.com, allow the camera and get in position." } },
           { "@type": "Question", "name": "Where should I put my phone?", "acceptedAnswer": { "@type": "Answer", "text": "For push-ups, put it on the floor in front of you, facing you. For squats, stand back until your hips are in frame. For plank, put it at your side so your whole body is in frame." } }
         ]
@@ -67,7 +66,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261202a" />
+  <link rel="stylesheet" href="style.css?v=20261219a" />
 </head>
 <body class="in-intro">
   <div id="stage">
@@ -227,7 +226,7 @@
 
     <section id="about" class="about">
       <h2>What is Flappy Reps?</h2>
-      <p>Flappy Reps is a free-to-try browser game where <b>your body is the controller</b>. It's Flappy Bird, but instead of tapping you do push-ups, squats or a plank in front of your phone or laptop camera. Go down and the bird drops, come up and it rises through the pipes. No equipment, no download, no account.</p>
+      <p>Flappy Reps is a browser game where <b>your body is the controller</b>. It's Flappy Bird, but instead of tapping you do push-ups, squats or a plank in front of your phone or laptop camera. Go down and the bird drops, come up and it rises through the pipes. No equipment, no download, no account.</p>
 
       <h2>Three workout modes</h2>
       <ul>
@@ -247,7 +246,7 @@
       <h3>Is my camera video uploaded anywhere?</h3>
       <p>No. The video is processed on your own device and never leaves it. There is no account and nothing to install.</p>
       <h3>Is Flappy Reps free?</h3>
-      <p>Your first run each day is free. For unlimited play there is a $1.99 Day Pass (24 hours) or Pro at $4.99 per month, cancel anytime.</p>
+      <p>Flappy Reps is a paid game: a $1.99 Day Pass (24 hours) or Pro at $4.99 per month, cancel anytime.</p>
       <h3>What do I need to play?</h3>
       <p>A phone or laptop with a camera and a modern browser. No equipment, no app download, no account. Open flappyreps.com, allow the camera and get in position.</p>
       <h3>Where should I put my phone?</h3>
@@ -258,9 +257,9 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
-  <script src="analytics.js?v=20261205a"></script>
-  <script src="paywall.js?v=20261202a"></script>
-  <script src="duel-net.js?v=20261202a"></script>
-  <script src="script.js?v=20261202a"></script>
+  <script src="analytics.js?v=20261219a"></script>
+  <script src="paywall.js?v=20261219a"></script>
+  <script src="duel-net.js?v=20261219a"></script>
+  <script src="script.js?v=20261219a"></script>
 </body>
 </html>
