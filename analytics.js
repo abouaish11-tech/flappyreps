@@ -53,5 +53,17 @@ window.FRAnalytics = (() => {
     paywallShown: () => track('paywall_shown'),
     quit: (mode) => track('quit', { mode }),
     duel: (what, mode) => track(`duel_${what}`, { mode }), // duel_create, duel_join, duel_end
+    // Paying player: links this browser's random player id to Polar's opaque customer id (a UUID, no
+    // name or email) so the dashboard can show how much each customer plays. Sent at most once a day.
+    // Rides the existing "player" custom dimension as "<player>|<customer>" (no new GA dimension needed).
+    paidLink: (customer) => {
+      if (!customer || !player) return;
+      try {
+        const k = 'pushup-bird-paidlink', v = new Date().toISOString().slice(0, 10) + ' ' + customer;
+        if (localStorage.getItem(k) === v) return;
+        localStorage.setItem(k, v);
+      } catch { /* storage blocked: send anyway */ }
+      track('pro_link', { player: `${player}|${customer}` });
+    },
   };
 })();

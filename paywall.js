@@ -92,27 +92,29 @@ window.Paywall = (() => {
     if (!key) return { ok: false, error: 'Enter your license key.' };
     let r = await post('activate', { key, organization_id: PAYWALL.orgId, label: deviceName() });
     if (r.ok) {
-      lic = { key, activationId: r.json.id, validatedAt: Date.now(), status: 'active' };
-      save(LS_KEY, lic); return { ok: true };
+      lic = { key, activationId: r.json.id, customer: r.json.license_key?.customer_id || null, validatedAt: Date.now(), status: 'active' };
+      save(LS_KEY, lic); linkPlayer(); return { ok: true };
     }
     // Already activated on another device (activation limit) or no limit set: fall back to a plain validation.
     r = await post('validate', { key, organization_id: PAYWALL.orgId });
     if (r.ok) {
-      lic = { key, activationId: null, validatedAt: Date.now(), status: 'active' };
-      save(LS_KEY, lic); return { ok: true };
+      lic = { key, activationId: null, customer: r.json.customer_id || null, validatedAt: Date.now(), status: 'active' };
+      save(LS_KEY, lic); linkPlayer(); return { ok: true };
     }
     const msg = r.status === 404 ? 'That key is not valid for Flappy Reps.'
               : r.status === 403 ? 'That key is revoked, expired, or already in use.'
               : 'Could not verify that key right now — try again in a moment.';
     return { ok: false, error: msg };
   }
+  // Tells analytics which (anonymous) player this paying customer is, for the owner's dashboard.
+  function linkPlayer() { try { if (lic && lic.customer && window.FRAnalytics) FRAnalytics.paidLink(lic.customer); } catch { /* ignore */ } }
   async function revalidate() {
     if (!lic || !lic.key) return;
     try {
       const body = { key: lic.key, organization_id: PAYWALL.orgId };
       if (lic.activationId) body.activation_id = lic.activationId;
       const r = await post('validate', body);
-      if (r.ok) { lic.validatedAt = Date.now(); lic.status = 'active'; }
+      if (r.ok) { lic.validatedAt = Date.now(); lic.status = 'active'; lic.customer = r.json.customer_id || lic.customer || null; linkPlayer(); }
       else if (r.status === 404 || r.status === 403) { lic.status = 'revoked'; }
       // any other status (network hiccup, 5xx): leave lic.validatedAt alone, grace period covers it
       save(LS_KEY, lic);

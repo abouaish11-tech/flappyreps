@@ -291,7 +291,11 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   (in `toCountdown`), `run_end_<mode>` with `value` = score (in `toOver`),
   `clip_share`, `camera_denied`, `paywall_shown`, `quit`. `play_start_*`/`run_end_*` carry `player` (the random
   per-browser `pushup-bird-pid`, shared with duels; GA4 event-scoped custom dimension "player", registered
-  2026-12-05) so the dashboard's "How many games each player played" can count games per player. Owner opt-out (2026-11-23): `?me=1` sets localStorage
+  2026-12-05) so the dashboard's "How many games each player played" can count games per player. Paying players (2026-12-22): when a license key
+  activates or re-validates, `paywall.js` stores Polar's `customer_id` in the license and calls `FRAnalytics.paidLink()`,
+  which sends `pro_link` at most once a day with `player` = `"<pid>|<Polar customer id>"` (opaque ids only, no name or
+  email; it reuses the "player" dimension so no new GA dimension was needed). The dashboard's Customers tab joins that
+  with Polar (`polar_api.py`, read-only org token in `.polar_token` via `polar_connect.py`) to show each customer's games. Owner opt-out (2026-11-23): `?me=1` sets localStorage
   `pushup-bird-notrack` and that browser never loads GA again (`?me=0` undoes it, a toast confirms). The dashboard at
   `~/FlappyRepsSocialDashboard` (http://127.0.0.1:4167, Website tab) reads them through the GA4 API; since
   2026-12-22 only `?me=1` keeps the owner's visits out (the Egypt and device exclusions were removed at
