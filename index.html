@@ -43,7 +43,8 @@
         "isAccessibleForFree": false,
         "offers": [
           { "@type": "Offer", "name": "Day Pass", "price": "1.99", "priceCurrency": "USD", "description": "Unlimited play for 24 hours." },
-          { "@type": "Offer", "name": "Pro", "price": "4.99", "priceCurrency": "USD", "description": "Unlimited play, billed monthly, cancel anytime." }
+          { "@type": "Offer", "name": "Pro", "price": "4.99", "priceCurrency": "USD", "description": "Unlimited play, 2-day free trial, then billed monthly, cancel anytime." },
+          { "@type": "Offer", "name": "Lifetime", "price": "19.99", "priceCurrency": "USD", "description": "Unlimited play forever, one-time payment." }
         ]
       },
       {
@@ -53,7 +54,7 @@
           { "@type": "Question", "name": "Is there a game you control with push-ups?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Flappy Reps is a Flappy Bird style game in your browser where push-ups control the bird. Your camera tracks your shoulders: go down and the bird drops, push up and it rises through the pipes. It also has squat and plank modes." } },
           { "@type": "Question", "name": "How does Flappy Reps track my body?", "acceptedAnswer": { "@type": "Answer", "text": "It runs Google's MediaPipe Pose model inside your browser to find your shoulders (push-ups) or hips (squats and plank) in each camera frame, then maps their height onto the bird." } },
           { "@type": "Question", "name": "Is my camera video uploaded anywhere?", "acceptedAnswer": { "@type": "Answer", "text": "No. The video is processed on your own device and never leaves it. There is no account and nothing to install." } },
-          { "@type": "Question", "name": "Is Flappy Reps free?", "acceptedAnswer": { "@type": "Answer", "text": "Flappy Reps is a paid game: a $1.99 Day Pass (24 hours) or Pro at $4.99 per month, cancel anytime." } },
+          { "@type": "Question", "name": "Is Flappy Reps free?", "acceptedAnswer": { "@type": "Answer", "text": "Flappy Reps is a paid game: a $1.99 Day Pass (24 hours), Monthly at $4.99 per month with a 2-day free trial (cancel anytime), or Lifetime access for a one-time $19.99." } },
           { "@type": "Question", "name": "What do I need to play?", "acceptedAnswer": { "@type": "Answer", "text": "A phone or laptop with a camera and a modern browser. No equipment, no app download, no account. Open flappyreps.com, allow the camera and get in position." } },
           { "@type": "Question", "name": "Where should I put my phone?", "acceptedAnswer": { "@type": "Answer", "text": "For push-ups, put it on the floor in front of you, facing you. For squats, stand back until your hips are in frame. For plank, put it at your side so your whole body is in frame." } }
         ]
@@ -66,7 +67,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261219a" />
+  <link rel="stylesheet" href="style.css?v=20261222a" />
 </head>
 <body class="in-intro">
   <div id="stage">
@@ -103,15 +104,12 @@
       </div>
       <p class="pw-status"></p>
       <p class="pw-why"></p>
-      <div class="pw-tiers">
-        <div class="pw-tier"><b></b><span></span></div>
-        <div class="pw-tier"><b></b><span></span></div>
-      </div>
+      <div class="pw-tiers"></div>
       <ul class="pw-perks">
         <li>All three exercises, unlimited runs</li>
         <li>Clip recording and sharing</li>
         <li>Future modes and skins included</li>
-        <li>Cancel the monthly plan anytime</li>
+        <li>Monthly: try it free for 2 days, cancel anytime</li>
       </ul>
       <button id="pw-buy" type="button" class="pw-buy">UNLOCK — CHOOSE A PLAN</button>
       <div class="pw-keyrow">
@@ -246,7 +244,7 @@
       <h3>Is my camera video uploaded anywhere?</h3>
       <p>No. The video is processed on your own device and never leaves it. There is no account and nothing to install.</p>
       <h3>Is Flappy Reps free?</h3>
-      <p>Flappy Reps is a paid game: a $1.99 Day Pass (24 hours) or Pro at $4.99 per month, cancel anytime.</p>
+      <p>Flappy Reps is a paid game: a $1.99 Day Pass (24 hours), Monthly at $4.99 per month with a 2-day free trial (cancel anytime), or Lifetime access for a one-time $19.99.</p>
       <h3>What do I need to play?</h3>
       <p>A phone or laptop with a camera and a modern browser. No equipment, no app download, no account. Open flappyreps.com, allow the camera and get in position.</p>
       <h3>Where should I put my phone?</h3>
@@ -257,9 +255,9 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
-  <script src="analytics.js?v=20261219a"></script>
-  <script src="paywall.js?v=20261219a"></script>
-  <script src="duel-net.js?v=20261219a"></script>
-  <script src="script.js?v=20261219a"></script>
+  <script src="analytics.js?v=20261222a"></script>
+  <script src="paywall.js?v=20261222a"></script>
+  <script src="duel-net.js?v=20261222a"></script>
+  <script src="script.js?v=20261222a"></script>
 </body>
 </html>

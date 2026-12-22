@@ -179,6 +179,12 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   granted it), so `revalidateDays` is `0` — re-check with Polar on every page load —
   with a short `graceDays` (2) for offline tolerance, so a Day Pass actually re-locks
   within about a day instead of riding a grace window sized for monthly billing.
+  **Three plans since 2026-12-22** (all on the same checkout link, shown as `.pw-tier` boxes built from
+  `PAYWALL.tiers` in `mount()`; a tier's `badge` draws a ribbon): Day Pass $1.99; Monthly = "Flappy Reps Pro"
+  $4.99/mo with a **2-day free trial** set on the Polar product (card required up front, $0 due today; Polar
+  setting "Prevent trial abuse" is on, one trial per email/card; the checkout link has no trial override); and
+  **Lifetime** "Flappy Reps Lifetime" (`productId` f7dbb931-d5da-4b2c-ae20-d346d391cb9b, $19.99 one-time),
+  which grants the same "Flappy Reps Pro" License Keys benefit (no expiry; never revoked on a one-time order).
   `gate` is `'all'` since 2026-12-19 (the user's call: no free play; the ✕ stays so players can go back to
   the menu, and the site copy/JSON-LD/llms.txt say it is a paid game, no free offer). Other options: `'runs'`
   (`freeRuns` per day, counted in `pushup-bird-starts`; was 1 free run a day until 2026-12-19) or `'modes'`
@@ -287,8 +293,9 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   per-browser `pushup-bird-pid`, shared with duels; GA4 event-scoped custom dimension "player", registered
   2026-12-05) so the dashboard's "How many games each player played" can count games per player. Owner opt-out (2026-11-23): `?me=1` sets localStorage
   `pushup-bird-notrack` and that browser never loads GA again (`?me=0` undoes it, a toast confirms). The dashboard at
-  `~/FlappyRepsSocialDashboard` (http://127.0.0.1:4167, Website tab) reads them through the GA4 API and
-  leaves out Egypt (the owner's own past visits).
+  `~/FlappyRepsSocialDashboard` (http://127.0.0.1:4167, Website tab) reads them through the GA4 API; since
+  2026-12-22 only `?me=1` keeps the owner's visits out (the Egypt and device exclusions were removed at
+  the user's request; `exclude_countries`/`exclude_devices` in its `ga4_config.json` are empty).
 - Search / AI-answer visibility (AEO): the intro has a crawlable `#about` section (what it
   is, modes, privacy, FAQ) below the hero, and `index.html` carries JSON-LD (WebSite,
   VideoGame/WebApplication with the three price offers, FAQPage). Keep the JSON-LD FAQ text

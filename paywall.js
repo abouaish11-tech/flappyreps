@@ -27,7 +27,8 @@ window.Paywall = (() => {
     orgId: 'e4541c72-92a0-438a-97bc-f78a40cbc191',     // Polar organization id ("Flappy Reps")
     tiers: [
       { name: 'Day Pass', price: '$1.99', note: '24 hours', productId: '2778d57c-87c5-4157-88ff-6f6965919b00' },
-      { name: 'Pro', price: '$4.99', note: '/ month', productId: '5a037755-d0a1-499a-821f-bcf637ebb3c4' },
+      { name: 'Monthly', price: '$4.99', note: 'per month', badge: '2 DAYS FREE', productId: '5a037755-d0a1-499a-821f-bcf637ebb3c4' },
+      { name: 'Lifetime', price: '$19.99', note: 'pay once, forever', productId: 'f7dbb931-d5da-4b2c-ae20-d346d391cb9b' },   // one-time; grants the Pro license key (never expires)
     ],
     gate: 'all',                          // 'runs' | 'modes' | 'all' — 'all' since 2026-12-19: no free runs
     freeRuns: 1,                          // per day, when gate is 'runs'
@@ -157,12 +158,16 @@ window.Paywall = (() => {
     el.title = el.root.querySelector('.pw-title');
     el.why = el.root.querySelector('.pw-why');
     el.status = el.root.querySelector('.pw-status');
-    const tierEls = el.root.querySelectorAll('.pw-tier');
-    PAYWALL.tiers.forEach((t, i) => {
-      if (!tierEls[i]) return;
-      tierEls[i].querySelector('b').textContent = t.price;
-      tierEls[i].querySelector('span').textContent = t.note;
-    });
+    const tiersEl = el.root.querySelector('.pw-tiers');
+    if (tiersEl) {                        // one box per plan; a badge (the Monthly trial) sits on top of its box
+      tiersEl.textContent = '';
+      for (const t of PAYWALL.tiers) {
+        const box = document.createElement('div'); box.className = 'pw-tier' + (t.badge ? ' has-badge' : '');
+        if (t.badge) { const bd = document.createElement('i'); bd.textContent = t.badge; box.appendChild(bd); }
+        for (const [tag, txt] of [['em', t.name], ['b', t.price], ['span', t.note]]) { const n = document.createElement(tag); n.textContent = txt; box.appendChild(n); }
+        tiersEl.appendChild(box);
+      }
+    }
     el.buy = document.getElementById('pw-buy');
     el.keyRow = el.root.querySelector('.pw-keyrow');
     el.key = document.getElementById('pw-key');

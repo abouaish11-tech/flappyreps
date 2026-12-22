@@ -505,17 +505,27 @@ body.in-intro #stage .pill { display: none; }
   color: #3d1c12;
 }
 .pw-perks li::before { content: "✔ "; color: #2f6b1b; font-weight: 700; }
-.pw-tiers { display: flex; gap: 8px; margin: 0 0 14px; }
+.pw-tiers { display: flex; gap: 6px; margin: 0 0 14px; }
 .pw-tier {
   flex: 1;
+  min-width: 0;
+  position: relative;
   border: 3px solid #3d1c12;
   background: #fff8d6;
   color: #3d1c12;
-  padding: 8px 6px;
+  padding: 8px 4px;
   line-height: 1.4;
 }
-.pw-tier b { display: block; font: 15px/1 var(--font); }
-.pw-tier span { display: block; font: 10px/1.3 var(--body); opacity: 0.75; }
+.pw-tier.has-badge { border-color: #2f6b1b; background: #eaf7d0; padding-top: 16px; }
+.pw-tier i {                              /* "2 DAYS FREE" ribbon on the Monthly plan */
+  position: absolute; top: -11px; left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font: 8px/1 var(--font); font-style: normal;
+  background: #2f6b1b; color: #fff; padding: 4px 6px;
+}
+.pw-tier em { display: block; font: 8px/1.2 var(--font); font-style: normal; margin-bottom: 5px; opacity: 0.8; }
+.pw-tier b { display: block; font: 14px/1 var(--font); }
+.pw-tier span { display: block; font: 10px/1.3 var(--body); opacity: 0.75; margin-top: 3px; }
+.pw-tiers { margin-top: 18px; }
 .unlocked .pw-tiers { display: none; }
 .pw-buy {
   width: 100%;
