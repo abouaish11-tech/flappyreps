@@ -289,7 +289,7 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
 - Analytics (`analytics.js`, global `FRAnalytics`): GA4 via gtag, OFF until
   `MEASUREMENT_ID` is set (also off on localhost). Events: `play_start_<mode>`
   (in `toCountdown`), `run_end_<mode>` with `value` = score (in `toOver`),
-  `clip_share`, `camera_denied`, `paywall_shown`, `quit`. `play_start_*`/`run_end_*` carry `player` (the random
+  `clip_share`, `camera_denied`, `paywall_shown`, `checkout_open` (buy button, since 2026-12-23), `quit`. `play_start_*`/`run_end_*` carry `player` (the random
   per-browser `pushup-bird-pid`, shared with duels; GA4 event-scoped custom dimension "player", registered
   2026-12-05) so the dashboard's "How many games each player played" can count games per player. Paying players (2026-12-22): when a license key
   activates or re-validates, `paywall.js` stores Polar's `customer_id` in the license and calls `FRAnalytics.paidLink()`,

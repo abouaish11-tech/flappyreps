@@ -51,6 +51,7 @@ window.FRAnalytics = (() => {
     clipShare: (mode, score) => track('clip_share', { mode, score }),
     cameraDenied: () => track('camera_denied'),
     paywallShown: () => track('paywall_shown'),
+    checkoutOpen: () => track('checkout_open'), // pressed the buy button, Polar's checkout opens
     quit: (mode) => track('quit', { mode }),
     duel: (what, mode) => track(`duel_${what}`, { mode }), // duel_create, duel_join, duel_end
     // Paying player: links this browser's random player id to Polar's opaque customer id (a UUID, no

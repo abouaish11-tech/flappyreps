@@ -126,6 +126,7 @@ window.Paywall = (() => {
   // ---------- checkout ----------
   function openCheckout() {
     if (!PAYWALL.checkoutUrl) { setMsg('Checkout is not configured yet.'); return; }
+    try { if (window.FRAnalytics) FRAnalytics.checkoutOpen(); } catch { /* never block the checkout */ }
     window.open(PAYWALL.checkoutUrl, '_blank', 'noopener');
   }
 
