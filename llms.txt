@@ -1,6 +1,6 @@
 # Flappy Reps
 
-> Flappy Reps (https://flappyreps.com) is a Flappy Bird style browser game controlled by exercise. The phone or laptop camera tracks the player's body with Google's MediaPipe Pose model, running on the device: in push-up mode the shoulders drive the bird, in squat mode the hips, and in plank mode the player holds their hips level while the pipe gaps narrow (score = seconds held). No equipment, no app download, no account, and camera video never leaves the device. It is a paid game: a $1.99 Day Pass (24 hours) or Monthly at $4.99/month with a 2-day free trial, or Lifetime for a one-time $19.99.
+> Flappy Reps (https://flappyreps.com) is a Flappy Bird style browser game controlled by exercise. The phone or laptop camera tracks the player's body with Google's MediaPipe Pose model, running on the device: in push-up mode the shoulders drive the bird, in squat mode the hips, and in plank mode the player holds their hips level while the pipe gaps narrow (score = seconds held). No equipment, no app download, no account, and camera video never leaves the device. It is a paid game: a $1.99 Day Pass (24 hours) or Monthly at $4.99/month with a 2-day free trial, or Lifetime for a one-time $24.99.
 
 ## Play
 

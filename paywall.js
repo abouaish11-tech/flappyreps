@@ -28,7 +28,7 @@ window.Paywall = (() => {
     tiers: [
       { name: 'Day Pass', price: '$1.99', note: '24 hours', productId: '2778d57c-87c5-4157-88ff-6f6965919b00' },
       { name: 'Monthly', price: '$4.99', note: 'per month', badge: '2 DAYS FREE', productId: '5a037755-d0a1-499a-821f-bcf637ebb3c4' },
-      { name: 'Lifetime', price: '$19.99', note: 'pay once, forever', productId: 'f7dbb931-d5da-4b2c-ae20-d346d391cb9b' },   // one-time; grants the Pro license key (never expires)
+      { name: 'Lifetime', price: '$24.99', note: 'pay once, forever', productId: 'f7dbb931-d5da-4b2c-ae20-d346d391cb9b' },   // one-time; grants the Pro license key (never expires)
     ],
     gate: 'all',                          // 'runs' | 'modes' | 'all' — 'all' since 2026-12-19: no free runs
     freeRuns: 1,                          // per day, when gate is 'runs'
