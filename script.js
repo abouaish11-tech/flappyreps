@@ -73,6 +73,7 @@
   let W = 720, H = 1280, unit = 1;
   let state = 'ready';             // ready | countdown | playing | over
   let pipes = [];
+  let extras = [];                 // boxes and hoops between the pipes (see "Boxes and hoops")
   let score = 0;
   const startMode = new URLSearchParams(location.search).get('mode') || localStorage.getItem(MODE_KEY); // ?mode= from the landing pages
   let mode = MODES[startMode] ? startMode : 'pushup';
@@ -236,6 +237,7 @@
   }
   const sfx = {
     point: () => { const k = 1 + 0.07 * (run.heat || 0); beep(880 * k, 0.08); setTimeout(() => beep(1320 * k, 0.12), 70); },
+    hoop: () => { [988, 1319, 1760].forEach((f, i) => setTimeout(() => beep(f, 0.12, 'square', 0.12), i * 60)); },
     hit: () => { beep(220, 0.25, 'sawtooth', 0.17, -160); },
     tick: () => beep(660, 0.07),
     go: () => beep(990, 0.18),
@@ -270,6 +272,7 @@
     const sx = nw / W, sy = nh / H;
     resize(nw, nh);
     for (const p of pipes) { p.x *= sx; p.w = Math.min(W, H) * PIPE_W_FRAC; p.top *= sy; p.bottom *= sy; if (p.cy !== undefined) { p.cy *= sy; p.amp *= sy; p.gap *= sy; } }
+    for (const e of extras) { e.x *= sx; e.y *= sy; e.s *= sy; }
     bird.x = W * (tune.birdX ?? BIRD_X_FRAC); bird.y *= sy; holdY *= sy;
     return true;
   }
@@ -728,7 +731,7 @@
   function renderClipPortrait() {
     const sx = CLIP_W / W, sy = CLIP_H / H;
     const saved = {
-      ctx, W, H, unit, pipes, particles: fx.particles, popups: fx.popups, smoke: run.smoke, groundX, holdY, ghostShowY,
+      ctx, W, H, unit, pipes, extras, particles: fx.particles, popups: fx.popups, smoke: run.smoke, groundX, holdY, ghostShowY,
       bird: { x: bird.x, y: bird.y, vy: bird.vy, trail: bird.trail }, crop: { ...crop },
       showY: duel.showY, barF: duel.barF, skinTrail: skinState.trail,
     };
@@ -741,6 +744,7 @@
         if (p.cy !== undefined) { q.cy = p.cy * sy; q.amp = p.amp * sy; q.gap = p.gap * sy; }
         return q;
       });
+      extras = saved.extras.map((e) => ({ ...P(e), s: e.s * sy * (e.kind === 'box' ? 0.8 : 1) }));   // the sideways squeeze would make a full-size box look too wide
       fx.particles = saved.particles.map(P);
       fx.popups = saved.popups.map(P);
       if (saved.smoke) run.smoke = saved.smoke.map(P);
@@ -754,7 +758,7 @@
     } finally {
       clipPass = false;
       ctx = saved.ctx; W = saved.W; H = saved.H; unit = saved.unit;
-      pipes = saved.pipes; fx.particles = saved.particles; fx.popups = saved.popups; run.smoke = saved.smoke;
+      pipes = saved.pipes; extras = saved.extras; fx.particles = saved.particles; fx.popups = saved.popups; run.smoke = saved.smoke;
       groundX = saved.groundX; holdY = saved.holdY; ghostShowY = saved.ghostShowY;
       bird.x = saved.bird.x; bird.y = saved.bird.y; bird.vy = saved.bird.vy; bird.trail = saved.bird.trail;
       Object.assign(crop, saved.crop);
@@ -907,7 +911,7 @@
   const todayLabel = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
   function dailySeed() { let h = 2166136261; for (const c of todayKey() + ':' + mode) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
   const dailyBestKey = () => `pushup-bird-daily:${mode}:${todayKey()}`;
-  const ghostKey = () => `pushup-bird-ghost4:${mode}:${todayKey()}`;   // 2: courses changed (rep rhythm, then varied levels)
+  const ghostKey = () => `pushup-bird-ghost5:${mode}:${todayKey()}`;   // 2: courses changed (rep rhythm, then varied levels)
   const dailyBest = () => Number(localStorage.getItem(dailyBestKey()) || 0);
   const GHOST_STEP_MS = 50;
   let ghost = null;                 // { seed, score, ys: [y/H every 50 ms], endMs } — today's best daily run
@@ -926,7 +930,7 @@
     // Old days' ghosts are dead weight.
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (k && k.startsWith('pushup-bird-ghost') && !(k.startsWith('pushup-bird-ghost4:') && k.endsWith(todayKey()))) localStorage.removeItem(k);
+      if (k && k.startsWith('pushup-bird-ghost') && !(k.startsWith('pushup-bird-ghost5:') && k.endsWith(todayKey()))) localStorage.removeItem(k);
     }
   }
 
@@ -952,6 +956,7 @@
       speeds: [], fatigue: 0, tiredAt: null, tiredShown: false, streak: 0, bestStreak: 0,
       oh: 0, smoke: [], smokeT: 0, sparkT: 0,
       t: 0, pipeCount: 0, bossBanner: false, newBestShown: false, beatGhost: false, ghostDownShown: false, lifetimeBefore: lifetimeReps(),
+      bonus: 0, bonusT: 0, lastExtra: false, tip: null, seenBox: false, seenHoop: false,
     });
   }
   const birdN = () => { const bottom = groundTop() - 22 * unit, top = 20 * unit; return (bird.y - top) / Math.max(1, bottom - top); };
@@ -1188,9 +1193,115 @@
     return r < 0.55 ? 0.5 : 1 - cur;
   }
 
+  // ---------- Boxes and hoops (solo push-ups and squats, from EXTRA_FROM points) ----------
+  // Both are planned with the pipe they follow. They draw from their own seeded generator, so the pipe
+  // heights of a seeded course don't change, and they get their own room: at full speed pipes are only
+  // 1-1.4 s apart, too tight for an extra move.
+  // Box: floats right behind a pipe, at the height you come out at, and only when the next gap is at another
+  // level: staying put is what kills you, moving on to the next gap is the way out. It's narrower than
+  // the gap, so you can already be clear of it when you leave the pipe. Touching it ends the run.
+  // Hoop: sits at the top or bottom extreme that neither gap uses, so getting it costs an extra swing. Flying
+  // through gives HOOP_POINTS, missing it costs nothing.
+  const EXTRA_FROM = 20, HOOP_POINTS = 3;
+  const BOX_S = 0.094, HOOP_R = 0.081;     // box side and hoop half-height, fractions of H
+  const BOX_WAIT_S = 0.45;                 // seconds from the pipe's edge to the box (at 0.62 nobody ever got hit)
+  let extraRand = Math.random;
+  function planExtra(pipe, level, next, speed) {
+    if (duel.on || MODES[mode].hold || !REP_RHYTHM || gapHook || tune.raw || tune.spawnMs != null) return;
+    if (score < EXTRA_FROM || pipe.boss || (run.pipeCount + 1) % 25 === 0) return;   // bosses keep their own timing
+    const a = extraRand(), b = extraRand(), c = extraRand();   // always three draws, so a course stays in step
+    const chance = run.lastExtra ? 0.25 : 0.6;
+    run.lastExtra = false;
+    if (a > chance) return;
+    const topY = PLAY_TOP * H, botY = groundTop() - 0.08 * H, perMs = W * BASE_SPEED_FRAC / 1000;
+    const canHoop = level === 0.5 || next === 0.5, canBox = level !== next;
+    if (canHoop && (!canBox || b < 0.5)) {
+      const at = level === 0.5 ? (next === 0.5 ? (c < 0.5 ? 0 : 1) : 1 - next) : 1 - level;
+      const go = level === 0.5 ? 2000 : 2800, back = next === 0.5 ? 1900 : 2600;
+      extras.push({ kind: 'hoop', x: pipe.x + pipe.w / 2 + go * perMs, y: at === 0 ? topY + 0.04 * H : botY - 0.04 * H, s: HOOP_R * H, t: 0 });
+      spawnTimer = go + back;
+      if (!run.seenHoop) { run.seenHoop = true; run.tip = { text: `HOOP = +${HOOP_POINTS}!`, fill: '#ffd54a' }; }
+    } else if (canBox) {
+      const side = BOX_S * H, x = pipe.x + pipe.w + BOX_WAIT_S * speed + side / 2;
+      const y = level === 0 ? topY + 0.03 * H : level === 1 ? botY - 0.03 * H : (pipe.top + pipe.bottom) / 2;
+      extras.push({ kind: 'box', x, y, s: side, t: 0 });
+      const full = Math.abs(next - level) > 0.75;
+      spawnTimer = Math.max(spawnTimer, (x + side / 2 - pipe.x + 0.16 * W) / perMs) + (full ? 500 : 0);
+      if (!run.seenBox) { run.seenBox = true; run.tip = { text: 'DODGE THE BOX!', fill: '#ffffff' }; }
+    } else return;
+    run.lastExtra = true;
+  }
+  // Moves them, collects hoops, pays out the bonus. Returns true when the bird touched a box.
+  function stepExtras(dt, speed, r) {
+    if (run.tip && !fx.banner) { fx.banner = { ...run.tip, t: 0 }; run.tip = null; }   // waits for the heat banner at 20
+    for (const e of extras) {
+      e.x -= speed * dt; e.t += dt;
+      if (e.kind === 'hoop') {
+        if (e.done || e.x > bird.x) continue;
+        e.done = true;
+        if (Math.abs(bird.y - e.y) > e.s * 0.9) continue;
+        e.got = e.t; run.bonus += HOOP_POINTS; run.bonusT = 0;
+        fx.popups.push({ x: bird.x + 40 * unit, y: bird.y - 34 * unit, t: 0, text: `+${HOOP_POINTS} HOOP!`, fill: '#ffd54a', size: 20 });
+        burst(e.x, e.y, 26, ['#ffd54a', '#fff2b0', '#ffffff', '#e8ab1c'], H * 0.45, H * 0.6);
+        sfx.hoop();
+      } else if (bird.x < e.x + e.s / 2) {        // like a pipe, it can't kill once it's behind the bird
+        const h = e.s / 2 - 4 * unit;             // a hair of mercy at the edges
+        const dx = Math.max(0, Math.abs(bird.x - e.x) - h), dy = Math.max(0, Math.abs(bird.y - e.y) - h);
+        if (dx * dx + dy * dy < r * r) return true;
+      }
+    }
+    extras = extras.filter((e) => e.x > -e.s);
+    // The bonus counts up one point at a time, so milestones, heat levels and 67 are never jumped over.
+    if (run.bonus > 0 && (run.bonusT -= dt) <= 0) { run.bonus--; run.bonusT = 0.12; score += 1; onPoint(true); }
+    return false;
+  }
+  function drawBox(e) {
+    const u = e.s / 12, L = e.x - e.s / 2, T = e.y - e.s / 2;
+    const px = (col, x, y, w, h) => { ctx.fillStyle = col; ctx.fillRect(L + x * u, T + y * u, w * u, h * u); };
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(L + u, T + u, e.s, e.s);
+    ctx.shadowColor = 'rgba(255,255,255,0.75)'; ctx.shadowBlur = 20 * unit; px('#1b2030', 0, 0, 12, 12); ctx.shadowBlur = 0;
+    px('#ffffff', 1, 1, 10, 10); px('#d5dcea', 9, 1, 2, 10); px('#d5dcea', 1, 9, 10, 2); px('#aab4c9', 9, 9, 2, 2);
+    for (const [x, y, w, h] of [[3, 4, 1, 3], [4, 5, 1, 2], [7, 4, 1, 3], [6, 5, 1, 2], [4, 8, 3, 1]]) px('#1b2030', x, y, w, h);   // angry face
+    ctx.restore();
+  }
+  // Half a hoop: the back half is drawn behind the bird, the front half over it.
+  function drawHoop(e, front) {
+    const since = e.got === undefined ? 0 : e.t - e.got, a = 1 - since * 2.2;
+    if (a <= 0) return;
+    const k = 1 + (1 - a) * 0.5, from = front ? Math.PI / 2 : -Math.PI / 2;
+    const arc = (col, w, dx) => { ctx.strokeStyle = col; ctx.lineWidth = w * unit; ctx.beginPath(); ctx.ellipse(e.x + dx * unit, e.y, e.s * 0.33 * k, e.s * k, 0, from, from + Math.PI); ctx.stroke(); };
+    ctx.save();
+    ctx.globalAlpha = a * (e.done && e.got === undefined ? 0.4 : 1);   // a missed hoop fades back
+    ctx.shadowColor = '#ffd54a'; ctx.shadowBlur = 22 * unit; arc('#5a3a00', 24, 0); ctx.shadowBlur = 0;
+    arc(front ? '#ffc21a' : '#c98a00', 15, 0); arc(front ? '#fff2b0' : '#e8ab1c', 4, front ? -3 : 3);
+    ctx.restore();
+  }
+  // How solid the score at the top is drawn: it fades while a high box or hoop passes behind it.
+  function hudFade() {
+    let a = 1;
+    for (const e of extras) {
+      if (e.y - e.s > H * 0.2) continue;
+      const gap = Math.abs(e.x - W / 2) - e.s / 2 - 70 * unit;   // from the edge of the number
+      a = Math.min(a, 0.15 + 0.85 * Math.min(1, Math.max(0, gap / (70 * unit))));
+    }
+    return a;
+  }
+  function drawExtras(front) {
+    for (const e of extras) {
+      if (e.kind === 'hoop') { if (e.x < W + e.s) drawHoop(e, front); continue; }
+      if (front) continue;
+      if (e.x - e.s / 2 < W) drawBox(e);
+      else if (state === 'playing' && Math.floor(e.t * 7) % 2 === 0) {   // flashing "!" where it's about to come in
+        const x = W - 74 * unit, y = e.y - 34 * unit, b = (col, bx, by, w, h) => { ctx.fillStyle = col; ctx.fillRect(x + bx * unit, y + by * unit, w * unit, h * unit); };
+        b('#1b2030', 0, 0, 60, 68); b('#e0432b', 5, 5, 50, 58); b('#ffffff', 25, 14, 10, 24); b('#ffffff', 25, 44, 10, 10);
+      }
+    }
+  }
+
   // ---------- Game control ----------
   function resetRun() {
-    pipes = [];
+    pipes = []; extras = [];
     score = 0;
     speedMult = 1;
     course.next = 0; course.lastExt = 1;
@@ -1202,7 +1313,7 @@
     state = 'countdown'; stateTimer = 0; resetRun(); holdSamples = [];
     if (duel.on) { if (raceOn()) startRecording(); return; } // duels are free and aren't solo runs; races are filmed
     const seed = daily.on ? dailySeed() : (Math.random() * 4294967296) >>> 0;
-    runRand = mulberry(seed);
+    runRand = mulberry(seed); extraRand = mulberry(seed ^ 0x5bd1e995);
     ghost = daily.on ? loadGhost() : null;
     if (ghost && ghost.seed !== seed) ghost = null;
     ghostRec = { seed, ys: [], acc: 0 };
@@ -1222,6 +1333,7 @@
   function toOver() {
     state = 'over'; stateTimer = 0; sfx.hit();
     if (duel.on) { onHit(); duelFinishRun(); return; }
+    score += run.bonus; run.bonus = 0;   // hoop points still counting up
     if (window.FRAnalytics) FRAnalytics.runEnd(mode, score);
     againBar.hidden = false;
     onHit();
@@ -1401,6 +1513,7 @@
       spawnTimer = tune.spawnMs ?? SPAWN_MS;
       const margin = H * 0.08;
       const playH = groundTop();
+      let level = null;
       // Duels: both players get the identical course, pipe i always has the same gap.
       const rnd = duel.on ? duelRand(duel.pipeIdx++) : runRand();
       const rnd2 = duel.on ? duelRand(100000 + duel.pipeIdx) : runRand();   // plans the next pipe
@@ -1416,7 +1529,8 @@
         // the middle of the bird's range (courseNext()). Top/bottom gaps put their open end just past
         // the bird's extreme, so a full rep always fits. Full swings get extra room (SPAWN_FULL),
         // half swings to or from the middle come quicker (SPAWN_HALF).
-        const level = course.next, idx = duel.on ? duel.pipeIdx : run.pipeCount;
+        level = course.next;
+        const idx = duel.on ? duel.pipeIdx : run.pipeCount;
         const topY = PLAY_TOP * H, botY = groundTop() - 0.08 * H;
         const clear = 20 * unit + H * (0.01 + rnd * 0.035);
         cy = level === 0 ? topY - clear + gap / 2
@@ -1449,6 +1563,7 @@
         sfx.tick();
       }
       pipes.push(pipe);
+      if (level !== null) planExtra(pipe, level, course.next, speed);
     }
 
     const r = 20 * unit; // collision radius
@@ -1489,6 +1604,7 @@
       }
     }
     pipes = pipes.filter((p) => p.x + p.w > -10);
+    if (stepExtras(dt, speed, r)) toOver();
   }
   let countdownStep = -1;
 
@@ -1503,16 +1619,16 @@
       });
     }
   }
-  function onPoint() {
+  function onPoint(bonus) {        // bonus: a hoop point, which has its own popup and burst
     fx.scorePop = 1;
     const hot = run.heat >= 4;
-    fx.popups.push({ x: bird.x + 36 * unit, y: bird.y - 26 * unit, t: 0, text: hot ? '+1!' : '+1', fill: hot ? HEAT_COLORS[4] : undefined, size: hot ? 22 : 16 });
-    burst(bird.x, bird.y, 10, run.heat >= 2 ? SPARK_COLORS : ['#ffffff', '#f7d21c', '#fbe58a'], H * 0.35, H * 0.6);
+    if (!bonus) fx.popups.push({ x: bird.x + 36 * unit, y: bird.y - 26 * unit, t: 0, text: hot ? '+1!' : '+1', fill: hot ? HEAT_COLORS[4] : undefined, size: hot ? 22 : 16 });
+    if (!bonus) burst(bird.x, bird.y, 10, run.heat >= 2 ? SPARK_COLORS : ['#ffffff', '#f7d21c', '#fbe58a'], H * 0.35, H * 0.6);
     // Mid-run moments the user's "until I score 67" videos are built around: passing your best (shown
     // once a run) and 67 itself. Solo only; the boss banner keeps priority.
     const newBest = !duel.on && !run.newBestShown && best >= 3 && score === best + 1;
     if (newBest) run.newBestShown = true;
-    if (run.bossBanner) { run.bossBanner = false; heatCheck(); fx.banner = { text: 'BOSS BEATEN!', t: 0, fill: '#7ec850' }; sfx.milestone(); }
+    if (run.bossBanner && !bonus) { run.bossBanner = false; heatCheck(); fx.banner = { text: 'BOSS BEATEN!', t: 0, fill: '#7ec850' }; sfx.milestone(); }
     else if (heatCheck() && !newBest && score !== 67) { /* heat banner shown */ }
     else if (score === 67 && !duel.on) {
       fx.banner = { text: 'SIX SEVEN!', t: 0, fill: '#f6c948' };
@@ -1526,7 +1642,7 @@
       fx.banner = { text: `${score}!`, t: 0 };   // the score counts pipes, not reps: don't call it reps (the card has the rep count)
       burst(W / 2, H * 0.4, 40, ['#f7d21c', '#e0432b', '#ffffff', '#4fc3f7'], H * 0.6, H * 0.8);
       sfx.milestone();
-    } else {
+    } else if (!bonus) {
       sfx.point();
     }
   }
@@ -2049,15 +2165,19 @@
     if (duel.on) { drawDuelHUD(big, mid, small); return; }
     if (state === 'playing') {
       const pop = 1 + 0.45 * fx.scorePop * fx.scorePop;
+      const see = hudFade();   // the score never hides a box or hoop
       ctx.save();
+      ctx.globalAlpha = see;
       ctx.translate(W / 2, H * 0.12); ctx.scale(pop, pop);
       text(fmtScore(mode, score), 0, 0, big, { fill: run.heat >= 2 ? '#d4f6ff' : '#fff' });
       ctx.restore();
+      ctx.save(); ctx.globalAlpha = see;
       if (daily.on) text(`DAILY ${todayLabel()}${ghost ? ' · BEST ' + ghost.score : ''}`, W / 2, H * 0.12 + 44 * unit, 9 * unit, { fill: '#4fc3f7' });
       if (!MODES[mode].hold) {
         if (run.reps > 0) text(`${run.reps} REPS`, W / 2, H * 0.12 + (daily.on ? 66 : 48) * unit, 10 * unit);
-        drawThermo();
       }
+      ctx.restore();
+      if (!MODES[mode].hold) drawThermo();
       return;
     }
     if (state === 'ready') {
@@ -2495,12 +2615,14 @@
     }
     video();
     for (const p of pipes) drawPipe(p);
+    drawExtras(false);
     if (!tune.raw) drawGround();
     if (!attract && !tune.raw) drawTrackingGuide();
     if (!attract) drawRival();
     if (!attract) drawGhost();
     if (!attract) { drawOverheatHaze(); drawSmoke(); }
     drawBird();
+    drawExtras(true);
     if (state === 'over' && !tune.raw && !(duel.on && duel.outlasted)) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-W, -H, W * 3, H * 3); drawBird(); }
     if (!tune.raw) drawFx();
     if (!attract && !tune.raw) drawHUD();
@@ -2969,7 +3091,7 @@
   window.addEventListener('pagehide', () => { if (duel.on) duelSend('bye'); });
 
   // Expose a little for debugging in the console.
-  window.__pushupBird = { get state() { return state; }, get score() { return score; }, get mode() { return mode; }, setMode, get runs() { return runs; }, get pose() { return pose; }, get pipes() { return pipes; }, tracking, bird, fx, onPoint, onHit, get lastClip() { return lastClip; }, get recMime() { return recMime; }, calib, sizeUse, run, daily, duel, SKINS, buildFrames, forceSkin: (id) => { skinId = id; FR = buildFrames(id); }, get ghost() { return ghost; }, setSkin, get skin() { return skinId; }, lifetimeReps,
+  window.__pushupBird = { get state() { return state; }, get score() { return score; }, get mode() { return mode; }, setMode, get runs() { return runs; }, get pose() { return pose; }, get pipes() { return pipes; }, get extras() { return extras; }, tracking, bird, fx, onPoint, onHit, get lastClip() { return lastClip; }, get recMime() { return recMime; }, calib, sizeUse, run, daily, duel, SKINS, buildFrames, forceSkin: (id) => { skinId = id; FR = buildFrames(id); }, get ghost() { return ghost; }, setSkin, get skin() { return skinId; }, lifetimeReps,
     // Debug helpers: step the simulation and draw a frame without the rAF loop (used for headless checks).
     _debug: { render, step: (dt) => { update(dt); render(); }, setState: (s) => { state = s; stateTimer = 0; },
       // Offline rendering: seek the source video to t seconds, run the tracker on that frame, resolve when landmarks arrive.

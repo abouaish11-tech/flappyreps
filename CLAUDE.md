@@ -117,7 +117,7 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   Speed cap `MAX_SPEED_MULT` 2.0 (was 2.2). Solo bosses take a level too (slide = middle, wide = low),
   and the pipe after the wide boss is pushed back by the boss's extra width: it used to arrive right at
   its exit and both of the user's 49-point squat runs died there. Planning draws a second random number
-  per pipe (`duelRand(100000 + i)` in duels). Daily ghosts use `pushup-bird-ghost4:` (courses changed).
+  per pipe (`duelRand(100000 + i)` in duels). Daily ghosts use a versioned key (bump it when courses change).
   Bench: `rhythmtest.js` (keyboard autopilot; `SECS`, `SHOTS`).
 - Push-up response curve (2026-12-02, `PU_TOP_SNAP` 0.15, `PU_BOT_SNAP` 0.06, `PU_GAMMA` 1.3, in `mapRaw()`
   after the dead zone; push-ups only, not with `?exact=1`): the top 15% of the travel counts as fully up, the
@@ -263,6 +263,16 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
     stripes. Not in duels or plank. The sliding gap holds still while the bird is inside the pipe,
     and no pipe can kill the bird once it's passed (point scored): the user's recorded runs died
     to a gap sliding onto a committed bird, once right after BOSS BEATEN.
+  - Boxes and hoops (2026-12-25, the user's pick of 4 mock-ups; solo push-ups/squats incl. daily, from `EXTRA_FROM` 20
+    points; not duels, plank, or on/just before a boss pipe): `planExtra()` runs when a pipe spawns, 60% of pipes
+    (25% right after one that had an extra). Box = white crate with an angry face right behind a pipe
+    (`BOX_WAIT_S` 0.45 s after its edge) at the height you come out at, only when the next gap is at another level, with
+    a flashing red "!" before it enters; touching it ends the run, so it punishes lingering, and heading for the
+    next gap is always the way out. Hoop = `HOOP_POINTS` +3 at the extreme neither gap uses, missing it is free; the bonus
+    counts up one point at a time (`run.bonus`) so milestones/67/NEW BEST aren't jumped over. Both widen the pipe spacing.
+    Own seeded stream (`extraRand`), daily ghosts now `pushup-bird-ghost5:`. The score fades (`hudFade()`) while one
+    passes behind it. `extras` must be scaled wherever `pipes` are (`fitCanvas()`, `renderClipPortrait()`).
+    Bench: `extrastest.js` (autopilots with reaction lag, `LAG` in frames; needs puppeteer-core next to it).
   - Seeded courses: solo gaps come from `runRand` (mulberry32). Daily challenge (intro
     button or `?daily=1`): seed = date + mode, so everyone gets the same course; best per
     day in `pushup-bird-daily:<mode>:<date>`. The ghost of today's best daily attempt
