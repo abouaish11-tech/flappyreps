@@ -911,7 +911,7 @@
   const todayLabel = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
   function dailySeed() { let h = 2166136261; for (const c of todayKey() + ':' + mode) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
   const dailyBestKey = () => `pushup-bird-daily:${mode}:${todayKey()}`;
-  const ghostKey = () => `pushup-bird-ghost5:${mode}:${todayKey()}`;   // 2: courses changed (rep rhythm, then varied levels)
+  const ghostKey = () => `pushup-bird-ghost6:${mode}:${todayKey()}`;   // 2: courses changed (rep rhythm, then varied levels)
   const dailyBest = () => Number(localStorage.getItem(dailyBestKey()) || 0);
   const GHOST_STEP_MS = 50;
   let ghost = null;                 // { seed, score, ys: [y/H every 50 ms], endMs } — today's best daily run
@@ -930,7 +930,7 @@
     // Old days' ghosts are dead weight.
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (k && k.startsWith('pushup-bird-ghost') && !(k.startsWith('pushup-bird-ghost5:') && k.endsWith(todayKey()))) localStorage.removeItem(k);
+      if (k && k.startsWith('pushup-bird-ghost') && !(k.startsWith('pushup-bird-ghost6:') && k.endsWith(todayKey()))) localStorage.removeItem(k);
     }
   }
 
@@ -1193,7 +1193,7 @@
     return r < 0.55 ? 0.5 : 1 - cur;
   }
 
-  // ---------- Boxes and hoops (solo push-ups and squats, from EXTRA_FROM points) ----------
+  // ---------- Boxes and hoops (solo push-ups and squats: hoops from HOOP_FROM points, boxes from BOX_FROM) ----------
   // Both are planned with the pipe they follow. They draw from their own seeded generator, so the pipe
   // heights of a seeded course don't change, and they get their own room: at full speed pipes are only
   // 1-1.4 s apart, too tight for an extra move.
@@ -1202,19 +1202,19 @@
   // the gap, so you can already be clear of it when you leave the pipe. Touching it ends the run.
   // Hoop: sits at the top or bottom extreme that neither gap uses, so getting it costs an extra swing. Flying
   // through gives HOOP_POINTS, missing it costs nothing.
-  const EXTRA_FROM = 20, HOOP_POINTS = 3;
+  const HOOP_FROM = 10, BOX_FROM = 20, HOOP_POINTS = 3;
   const BOX_S = 0.094, HOOP_R = 0.081;     // box side and hoop half-height, fractions of H
   const BOX_WAIT_S = 0.45;                 // seconds from the pipe's edge to the box (at 0.62 nobody ever got hit)
   let extraRand = Math.random;
   function planExtra(pipe, level, next, speed) {
     if (duel.on || MODES[mode].hold || !REP_RHYTHM || gapHook || tune.raw || tune.spawnMs != null) return;
-    if (score < EXTRA_FROM || pipe.boss || (run.pipeCount + 1) % 25 === 0) return;   // bosses keep their own timing
+    if (score < HOOP_FROM || pipe.boss || (run.pipeCount + 1) % 25 === 0) return;   // bosses keep their own timing
     const a = extraRand(), b = extraRand(), c = extraRand();   // always three draws, so a course stays in step
     const chance = run.lastExtra ? 0.25 : 0.6;
     run.lastExtra = false;
     if (a > chance) return;
     const topY = PLAY_TOP * H, botY = groundTop() - 0.08 * H, perMs = W * BASE_SPEED_FRAC / 1000;
-    const canHoop = level === 0.5 || next === 0.5, canBox = level !== next;
+    const canHoop = level === 0.5 || next === 0.5, canBox = score >= BOX_FROM && level !== next;
     if (canHoop && (!canBox || b < 0.5)) {
       const at = level === 0.5 ? (next === 0.5 ? (c < 0.5 ? 0 : 1) : 1 - next) : 1 - level;
       const go = level === 0.5 ? 2000 : 2800, back = next === 0.5 ? 1900 : 2600;

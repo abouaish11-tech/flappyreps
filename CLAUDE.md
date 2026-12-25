@@ -263,14 +263,14 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
     stripes. Not in duels or plank. The sliding gap holds still while the bird is inside the pipe,
     and no pipe can kill the bird once it's passed (point scored): the user's recorded runs died
     to a gap sliding onto a committed bird, once right after BOSS BEATEN.
-  - Boxes and hoops (2026-12-25, the user's pick of 4 mock-ups; solo push-ups/squats incl. daily, from `EXTRA_FROM` 20
-    points; not duels, plank, or on/just before a boss pipe): `planExtra()` runs when a pipe spawns, 60% of pipes
+  - Boxes and hoops (2026-12-25, the user's pick of 4 mock-ups; solo push-ups/squats incl. daily; hoops from
+    `HOOP_FROM` 10 points, boxes from `BOX_FROM` 20; not duels, plank, or on/just before a boss pipe): `planExtra()` runs when a pipe spawns, 60% of pipes
     (25% right after one that had an extra). Box = white crate with an angry face right behind a pipe
     (`BOX_WAIT_S` 0.45 s after its edge) at the height you come out at, only when the next gap is at another level, with
     a flashing red "!" before it enters; touching it ends the run, so it punishes lingering, and heading for the
     next gap is always the way out. Hoop = `HOOP_POINTS` +3 at the extreme neither gap uses, missing it is free; the bonus
     counts up one point at a time (`run.bonus`) so milestones/67/NEW BEST aren't jumped over. Both widen the pipe spacing.
-    Own seeded stream (`extraRand`), daily ghosts now `pushup-bird-ghost5:`. The score fades (`hudFade()`) while one
+    Own seeded stream (`extraRand`), daily ghosts now `pushup-bird-ghost6:`. The score fades (`hudFade()`) while one
     passes behind it. `extras` must be scaled wherever `pipes` are (`fitCanvas()`, `renderClipPortrait()`).
     Bench: `extrastest.js` (autopilots with reaction lag, `LAG` in frames; needs puppeteer-core next to it).
   - Seeded courses: solo gaps come from `runRand` (mulberry32). Daily challenge (intro
