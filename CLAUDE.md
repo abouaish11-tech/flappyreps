@@ -184,7 +184,7 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   that plan preselected, `?product_id=`): Day Pass $1.99; Monthly = "Flappy Reps Pro"
   $4.99/mo with a **2-day free trial** set on the Polar product (card required up front, $0 due today; Polar
   setting "Prevent trial abuse" is on, one trial per email/card; the checkout link has no trial override); and
-  **Lifetime** "Flappy Reps Lifetime" (`productId` f7dbb931-d5da-4b2c-ae20-d346d391cb9b, $24.99 one-time, was $19.99 until 2026-12-23),
+  **Lifetime** "Flappy Reps Lifetime" (`productId` f7dbb931-d5da-4b2c-ae20-d346d391cb9b, $29.99 one-time since 2026-12-26, was $24.99, and $19.99 until 2026-12-23),
   which grants the same "Flappy Reps Pro" License Keys benefit (no expiry; never revoked on a one-time order).
   `gate` is `'all'` since 2026-12-19 (the user's call: no free play; the ✕ stays so players can go back to
   the menu, and the site copy/JSON-LD/llms.txt say it is a paid game, no free offer). Other options: `'runs'`
