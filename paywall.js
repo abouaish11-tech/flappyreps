@@ -5,8 +5,8 @@
    one visit.
 
    How it works: both products share one checkout link (checkoutUrl below) — Polar's hosted
-   checkout page lets the buyer pick either tier there, so this file doesn't need to know
-   which one they choose. Each has its own License Keys benefit; the Day Pass benefit is
+   checkout page lets the buyer pick there. Tapping a plan box opens it with that plan
+   preselected (?product_id=); the big button opens it on the default plan. Each has its own License Keys benefit; the Day Pass benefit is
    configured on Polar's side to expire 24 hours after activation, the Pro one doesn't expire
    on its own (Polar revokes it if the subscription lapses instead). The buyer sees their
    license key on Polar's confirmation page and pastes it in here, or looks it up anytime at
@@ -124,10 +124,11 @@ window.Paywall = (() => {
   function forget() { lic = null; localStorage.removeItem(LS_KEY); render(); }
 
   // ---------- checkout ----------
-  function openCheckout() {
+  // With a plan, Polar's page opens with it already selected (the buyer can still switch there).
+  function openCheckout(productId) {
     if (!PAYWALL.checkoutUrl) { setMsg('Checkout is not configured yet.'); return; }
     try { if (window.FRAnalytics) FRAnalytics.checkoutOpen(); } catch { /* never block the checkout */ }
-    window.open(PAYWALL.checkoutUrl, '_blank', 'noopener');
+    window.open(PAYWALL.checkoutUrl + (productId ? '?product_id=' + productId : ''), '_blank', 'noopener');
   }
 
   // ---------- UI ----------
@@ -165,9 +166,10 @@ window.Paywall = (() => {
     if (tiersEl) {                        // one box per plan; a badge (the Monthly trial) sits on top of its box
       tiersEl.textContent = '';
       for (const t of PAYWALL.tiers) {
-        const box = document.createElement('div'); box.className = 'pw-tier' + (t.badge ? ' has-badge' : '');
+        const box = document.createElement('button'); box.type = 'button'; box.className = 'pw-tier' + (t.badge ? ' has-badge' : '');
         if (t.badge) { const bd = document.createElement('i'); bd.textContent = t.badge; box.appendChild(bd); }
         for (const [tag, txt] of [['em', t.name], ['b', t.price], ['span', t.note]]) { const n = document.createElement(tag); n.textContent = txt; box.appendChild(n); }
+        box.addEventListener('click', () => openCheckout(t.productId));
         tiersEl.appendChild(box);
       }
     }
@@ -180,7 +182,7 @@ window.Paywall = (() => {
     el.forget = document.getElementById('pw-forget');
     el.portal = document.getElementById('pw-portal');
     if (el.portal && PAYWALL.portalUrl) el.portal.href = PAYWALL.portalUrl;
-    el.buy.addEventListener('click', openCheckout);
+    el.buy.addEventListener('click', () => openCheckout());
     el.apply.addEventListener('click', async () => {
       el.apply.disabled = true; setMsg('Checking…');
       const r = await activate(el.key.value);

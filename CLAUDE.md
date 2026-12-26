@@ -180,7 +180,8 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   with a short `graceDays` (2) for offline tolerance, so a Day Pass actually re-locks
   within about a day instead of riding a grace window sized for monthly billing.
   **Three plans since 2026-12-22** (all on the same checkout link, shown as `.pw-tier` boxes built from
-  `PAYWALL.tiers` in `mount()`; a tier's `badge` draws a ribbon): Day Pass $1.99; Monthly = "Flappy Reps Pro"
+  `PAYWALL.tiers` in `mount()`; a tier's `badge` draws a ribbon; since 2026-12-26 each box is a button that opens the checkout with
+  that plan preselected, `?product_id=`): Day Pass $1.99; Monthly = "Flappy Reps Pro"
   $4.99/mo with a **2-day free trial** set on the Polar product (card required up front, $0 due today; Polar
   setting "Prevent trial abuse" is on, one trial per email/card; the checkout link has no trial override); and
   **Lifetime** "Flappy Reps Lifetime" (`productId` f7dbb931-d5da-4b2c-ae20-d346d391cb9b, $24.99 one-time, was $19.99 until 2026-12-23),

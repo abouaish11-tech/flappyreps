@@ -515,7 +515,11 @@ body.in-intro #stage .pill { display: none; }
   color: #3d1c12;
   padding: 8px 4px;
   line-height: 1.4;
+  border-radius: 0;
+  border-bottom-width: 6px;                /* reads as a button: tap a plan to buy it */
+  cursor: pointer;
 }
+.pw-tier:active { transform: translateY(2px); border-bottom-width: 4px; }
 .pw-tier.has-badge { border-color: #2f6b1b; background: #eaf7d0; padding-top: 16px; }
 .pw-tier i {                              /* "2 DAYS FREE" ribbon on the Monthly plan */
   position: absolute; top: -11px; left: 50%; transform: translateX(-50%);
