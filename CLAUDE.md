@@ -232,7 +232,13 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   publishable key in `duel-net.js`; supabase-js lazy-loaded from jsDelivr when a duel
   opens). `?net=local` swaps in a BroadcastChannel between tabs of one browser. Free
   plan: 200 concurrent connections and 100 messages/s for the whole project, roughly
-  7 duels at once at the current rates; Pro ($25/mo) is 500/s. **Public** since
+  7 duels at once at the current rates; Pro ($25/mo) is 500/s. Free projects PAUSE after ~7 days without database
+  activity (it was paused ~Nov 7 to Dec 27 2026: host name gone, both players waited forever). Since then
+  `~/FlappyRepsSocialDashboard/duel_ping.py` (run by that dashboard's 10-minute launchd job, so only while the Mac is on) calls
+  the `keepalive()` SQL function (returns now()) every 6 h; results in its `logs/refresh.log`. A GitHub Actions
+  version was refused at push: the git login lacks the `workflow` scope. The lobby says "Can't reach the duel server"
+  after `DUEL_OFFLINE_MS` without a link (`duelCheckLink()`, `link.isUp()`). If duels fail, check the project isn't paused.
+  Live test: `marketing/test/bench/duel_live.js`. **Public** since
   2026-10-19 (`DUELS_PUBLIC = true`; false hides the intro button again unless `?duels=1`,
   links always work). Next: ranked play (Supabase
   Auth, queue, Glicko-2 rating, tiers, ghost matches when the queue is empty; ranked
