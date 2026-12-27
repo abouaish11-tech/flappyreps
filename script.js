@@ -2702,6 +2702,7 @@
                                    // Supabase free plan caps the whole project at 100 messages/s
   const DUEL_HELLO_MS = 1000;      // heartbeat: carries our full round state, so a dropped message heals
   const DUEL_TIMEOUT_MS = 8000;    // rival counts as gone after this much silence
+  const DUEL_OFFLINE_MS = 8000;    // no connection to the duel server after this long: say so in the lobby
   const DUEL_NEXT_MS = 4500;       // pause on the result card between rounds
   const DUEL_HOST_KEY = 'pushup-bird-duel-host'; // sessionStorage: code of the duel this tab created
   // ↑/↓ keys stay available in duels only on a dev machine, so two tabs can be tested without a camera.
@@ -2751,7 +2752,8 @@
     document.getElementById('duel-link').value = duelUrl(code);
     document.getElementById('duel-linkrow').hidden = !host;
     document.getElementById('duel-join').hidden = host;
-    duelLobbyStatus(host ? 'Send this link to your rival:' : 'Looking for the duel…');
+    duel.openedAt = performance.now(); duel.offline = false;
+    duelLobbyStatus(duelWaitText());
     duelEl.hidden = false;
     duelHello();
     duel.hb = setInterval(duelHeartbeat, DUEL_HELLO_MS);
@@ -2765,9 +2767,20 @@
     box.hidden = !duel.host || !!MODES[mode].hold;   // planks are always survival
     box.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.fmt === duel.fmt));
   }
-  function duelLobbyStatus(msg, ok) {
+  function duelLobbyStatus(msg, ok, bad) {
     const s = document.getElementById('duel-status');
-    s.textContent = msg; s.className = 'duel-status' + (ok ? ' ok' : '');
+    s.textContent = msg; s.className = 'duel-status' + (ok ? ' ok' : '') + (bad ? ' bad' : '');
+  }
+  const duelWaitText = () => (duel.host ? 'Send this link to your rival:' : 'Looking for the duel…');
+  // Waiting in the lobby with no link to the server (it was paused for weeks in Nov-Dec 2026 and players just
+  // waited): say so, and go back to normal by itself if the connection comes up.
+  function duelCheckLink() {
+    if (duel.peer || !duel.link) return;
+    const off = !duel.link.isUp() && performance.now() - duel.openedAt > DUEL_OFFLINE_MS;
+    if (off === duel.offline) return;
+    duel.offline = off;
+    if (off) duelLobbyStatus('Can\'t reach the duel server. Check your internet, or try again in a few minutes.', false, true);
+    else duelLobbyStatus(duelWaitText());
   }
 
   function duelOnMessage(m) {
@@ -2827,6 +2840,7 @@
   // (e.g. while the host is in a messaging app sending the link), requestAnimationFrame doesn't.
   function duelHeartbeat() {
     if (!duel.on) return;
+    duelCheckLink();
     duelHello();
     if (duel.peer && !duel.gone && performance.now() - duel.lastHeard > DUEL_TIMEOUT_MS) { duelSend('bye'); duelGone(); }
   }

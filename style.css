@@ -486,6 +486,7 @@ body.in-intro #stage .pill { display: none; }
 .duel-sub b { font: 9px/1 var(--font); }
 .duel-status { font: 13px/1.5 var(--body); margin: 0 0 10px; min-height: 1.5em; }
 .duel-status.ok { color: #2f6b1b; font-weight: 700; }
+.duel-status.bad { color: #b32f1d; font-weight: 700; }
 #duel-linkrow { margin-bottom: 14px; }
 #duel-linkrow[hidden] { display: none; }
 #duel-link { font-size: 12px; }

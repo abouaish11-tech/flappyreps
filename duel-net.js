@@ -1,6 +1,6 @@
 /* Flappy Reps — duel transport (global `DuelNet`).
    One tiny interface so the game never cares what carries the messages:
-     const link = DuelNet.connect(roomCode, onMessage);  link.send(obj);  link.close();
+     const link = DuelNet.connect(roomCode, onMessage);  link.send(obj);  link.close();  link.isUp();
    Messages are small JSON objects (bird height, score, round events), never video.
    Sends made before the link is up are dropped; the game's 1 s heartbeat re-sends its state.
 
@@ -21,7 +21,7 @@ window.DuelNet = (() => {
   function local(code, onMessage) {
     const ch = new BroadcastChannel('fr-duel-' + code);
     ch.onmessage = (e) => onMessage(e.data);
-    return { kind: 'local', send: (msg) => ch.postMessage(msg), close: () => ch.close() };
+    return { kind: 'local', isUp: () => true, send: (msg) => ch.postMessage(msg), close: () => ch.close() };
   }
 
   let clientP = null;
@@ -52,6 +52,7 @@ window.DuelNet = (() => {
     }).catch((err) => console.warn('duel link unavailable', err));
     return {
       kind: 'supabase',
+      isUp: () => up,             // false while connecting, and for good if the server is unreachable
       send: (msg) => { if (ch && up) ch.send({ type: 'broadcast', event: 'm', payload: msg }); },
       close: () => { closed = true; up = false; if (c && ch) c.removeChannel(ch); ch = null; },
     };
