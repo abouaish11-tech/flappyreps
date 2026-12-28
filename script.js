@@ -1147,6 +1147,11 @@
       sfx.milestone();
     }
   }
+  function ghostHeight() {                   // 3D view: today's best run at this moment, or null
+    if (!ghost || !daily.on || duel.on || state !== 'playing') return null;
+    const i = run.t * 1000 / GHOST_STEP_MS, a = Math.floor(i);
+    return a < ghost.ys.length - 1 ? (ghost.ys[a] * (1 - i + a) + ghost.ys[a + 1] * (i - a)) * H : null;
+  }
   function drawGhost() {
     if (!ghost || !daily.on || duel.on || (state !== 'playing' && state !== 'over')) return;
     const ms = run.t * 1000, i = ms / GHOST_STEP_MS;
@@ -1455,7 +1460,7 @@
         const hold = !!MODES[mode].hold;
         if (seen && keyboardY === null && !hold && !EXACT) stepCalib();
         const ready = keyboardY !== null || EXACT || hold || calibrated();
-        if (ready && stateTimer > 900) {
+        if (ready && stateTimer > 900 && !view3dLoading()) {
           if (duel.on) duelSetReady(true); // in a duel the host starts the round once both are set
           else if (window.Paywall && !Paywall.canPlay(mode)) { Paywall.show(); stateTimer = 0; }
           else toCountdown();
@@ -1668,7 +1673,8 @@
     }
     if (fx.banner) { fx.banner.t += dt; if (fx.banner.t > 1.6) fx.banner = null; }
   }
-  function drawFx() {
+  function drawFx(ox = 0, oy = 0) {          // ox, oy: where the 3D view puts the bird, relative to the 2D one
+    ctx.save(); ctx.translate(ox, oy);
     for (const q of fx.particles) {
       const a = 1 - q.age / q.life;
       ctx.save();
@@ -1687,6 +1693,7 @@
       else text(p.text, p.x, p.y - k * 70 * unit, (p.size || 16) * unit, { fill: p.fill || '#fbe58a' });
       ctx.restore();
     }
+    ctx.restore();
     if (fx.banner) {
       const t = fx.banner.t;
       const pop = t < 0.25 ? 1.6 - 2.4 * t : 1;                // overshoot in
@@ -2137,6 +2144,13 @@
 
   function text(str, x, y, size, opts = {}) {
     ctx.save();
+    if (v3.clean) {                          // 3D look: clean rounded type with a soft shadow instead of pixels
+      ctx.font = `800 ${size * 1.42}px ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, Roboto, system-ui, sans-serif`;
+      ctx.textAlign = opts.align || 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(8,20,40,0.55)'; ctx.shadowBlur = Math.max(5 * unit, size * 0.3); ctx.shadowOffsetY = size * 0.06;
+      ctx.fillStyle = opts.fill || '#fff'; ctx.fillText(str, x, y);
+      ctx.restore(); return;
+    }
     ctx.font = `${size}px "Press Start 2P", monospace`;
     ctx.textAlign = opts.align || 'center';
     ctx.textBaseline = 'middle';
@@ -2150,6 +2164,7 @@
   }
 
   function panel(x, y, w, h) {
+    if (v3.clean) { glass(x, y, w, h, 26 * unit); return; }
     ctx.save();
     ctx.fillStyle = '#ded895';
     ctx.strokeStyle = '#3d1c12';
@@ -2216,13 +2231,13 @@
       const px0 = W / 2 - pw / 2, py0 = H * 0.14;
       text('GAME OVER', W / 2, py0 - 34 * unit, 30 * unit, { fill: '#f6c948' });
       panel(px0, py0, pw, ph);
-      const ink = { fill: '#3d1c12', stroke: '#ded895' };
-      text(MODES[mode].label, W / 2, py0 + 24 * unit, small, { fill: '#e0432b' });
+      const ink = v3.clean ? { fill: '#ffffff' } : { fill: '#3d1c12', stroke: '#ded895' }, red = v3.clean ? '#ffd23f' : '#e0432b';
+      text(MODES[mode].label, W / 2, py0 + 24 * unit, small, { fill: red });
       text(fmtScore(mode, score), W / 2, py0 + 60 * unit, mid, ink);
       const tag = lastRank === 1 && score > 0 ? 'NEW #1!' : lastRank > 0 ? `#${lastRank} ALL-TIME` : 'BEST ' + fmtScore(mode, best);
       text(tag, W / 2, py0 + 94 * unit, 11 * unit, ink);
       lines.forEach((l, i) => text(l, W / 2, py0 + 128 * unit + i * lh, Math.min(12 * unit, (pw - 30 * unit) / (l.length * 1.02)), ink));
-      text('PLAY AT FLAPPYREPS.COM', W / 2, py0 + ph - 20 * unit, 12 * unit, { fill: '#e0432b', stroke: '#ded895' });
+      text('PLAY AT FLAPPYREPS.COM', W / 2, py0 + ph - 20 * unit, 12 * unit, { fill: red, stroke: '#ded895' });
       const left = Math.max(0, Math.ceil((OVER_MS - stateTimer) / 1000));
       text(`NEXT RUN IN ${left}s · TAP TO GO NOW`, W / 2, py0 + ph + 26 * unit, 9 * unit, { fill: '#fff' });
       if (againTimer) againTimer.textContent = `auto in ${left}s`;
@@ -2608,6 +2623,7 @@
   }
   // Everything drawn for one frame, at the current W/H/ctx; `video` draws the camera layer.
   function renderScene(video) {
+    if (view3dShown()) { renderScene3D(); return; }
     ctx.save();
     if (fx.shake > 0) {
       const mag = 16 * unit * fx.shake * fx.shake;
@@ -2631,9 +2647,90 @@
     if (!tune.raw && !attract && (!duel.on || raceOn())) drawWatermark(); // the survival scoreboard owns the ground strip
   }
 
+  // ---------- 3D look (view3d.js: sky islands from behind the bird; the 2D game is untouched) ----------
+  // The player picks 2D or 3D on the intro (`pushup-bird-view`). Only the drawing changes: the 3D view gets the
+  // same bird, pipes and extras. Getting into position and calibrating always uses the full camera picture;
+  // once that's done the 3D world takes over with the camera in a small window. Duels stay 2D for now.
+  // Not public yet: the choice shows with ?3d=1 (remembered on that browser, ?3d=0 undoes it) or on localhost.
+  const V3_PUBLIC = false, VIEW_KEY = 'pushup-bird-view', V3_OK_KEY = 'pushup-bird-3d';
+  const v3Param = new URLSearchParams(location.search).get('3d');
+  if (v3Param === '1') localStorage.setItem(V3_OK_KEY, '1'); else if (v3Param === '0') localStorage.removeItem(V3_OK_KEY);
+  const V3_AVAILABLE = V3_PUBLIC || localStorage.getItem(V3_OK_KEY) === '1' || ['localhost', '127.0.0.1'].includes(location.hostname);
+  const v3 = { want: V3_AVAILABLE && (localStorage.getItem(VIEW_KEY) === '3d'), api: null, loading: null, failed: false, clean: false, ms: 0, n: 0, was: 0, fixed: false, at: { x: 0, y: 0 } };
+  function load3D() {
+    if (v3.api || v3.loading || v3.failed) return;
+    v3.loading = import('./view3d.js?v=20261229a').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
+        // Phones may take the graphics memory back (app in the background): 2D carries on until 3D is rebuilt.
+        api.canvas.addEventListener('webglcontextlost', () => { if (v3.api === api) { v3.api = null; setTimeout(() => { if (v3.want) load3D(); }, 800); } }, { once: true });
+        if (/[?&]q3=\d/.test(location.search)) { api.setQuality(+location.search.match(/q3=(\d)/)[1]); v3.fixed = true; } })
+      .catch((e) => { console.error('3D view failed', e); v3.failed = true; fx.banner = { text: '3D NOT AVAILABLE', t: 0, fill: '#ffb52a' }; })
+      .finally(() => { v3.loading = null; });
+  }
+  function setView(v) {
+    v3.want = V3_AVAILABLE && v === '3d';
+    localStorage.setItem(VIEW_KEY, v3.want ? '3d' : '2d');
+    document.querySelectorAll('[data-view]').forEach((b) => { const on = (b.dataset.view === '3d') === v3.want; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); });
+    if (v3.want) load3D();
+  }
+  const view3dLoading = () => v3.want && !duel.on && !!v3.loading;
+  function view3dShown() {
+    const setup = state === 'ready' && keyboardY === null && !(tracking.hasPose && (calibrated() || EXACT || MODES[mode].hold));
+    const on = !!v3.api && v3.want && !attract && !duel.on && !tune.raw && !setup;
+    if (on !== v3.clean) { v3.clean = on; canvas.classList.toggle('smooth', on); }
+    return on;
+  }
+  // Slow phone: draw the 3D smaller (then without shadows) until it keeps up. A step that doesn't help is undone
+  // and that's the end of it: iPhones in Low Power Mode cap every page at 30 fps, however little it draws.
+  function tune3D(dtMs) {
+    if (v3.fixed || !v3.clean || document.hidden || state !== 'playing' || dtMs > 250) { v3.ms = v3.n = 0; return; }
+    v3.ms += dtMs; v3.n++;
+    if (v3.ms < 1500) return;
+    const avg = v3.ms / v3.n; v3.ms = v3.n = 0;
+    if (v3.was && avg > v3.was * 0.93) { v3.api.setQuality(v3.api.quality - 1); v3.fixed = true; return; }
+    v3.was = avg > 22 && v3.api.quality < v3.api.lowest ? avg : 0;
+    if (v3.was) v3.api.setQuality(v3.api.quality + 1);
+  }
+  function renderScene3D() {
+    const cv = v3.api.canvas;
+    if (!clipPass) v3.at = v3.api.render({ W, H, unit, now: performance.now() / 1000, dist: groundX, x: bird.x, y: bird.y, vy: bird.vy, state, stage: stateTimer / 1000, pipes, extras, look: skinId, heat: state === 'playing' ? run.oh || 0 : 0, ghostY: ghostHeight(), ground: groundTop() });
+    ctx.save();
+    if (fx.shake > 0) { const m = 16 * unit * fx.shake * fx.shake; ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m); }
+    ctx.imageSmoothingEnabled = true;
+    // A laptop's clip is a 9:16 cut from the middle of the picture: the bird is always there.
+    const cut = clipPass ? cv.height * W / H : cv.width, x0 = (cv.width - cut) / 2;
+    ctx.drawImage(cv, x0, 0, cut, cv.height, 0, 0, W, H);
+    ctx.restore();
+    drawOverheatHaze();
+    if (state === 'over') { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(0, 0, W, H); }
+    drawCamWindow();
+    // Sparks and "+1"s belong to the bird, which sits elsewhere on screen in this view.
+    const full = canvas.width, ax = clipPass ? (v3.at.x / full * cv.width - x0) / cut * W : v3.at.x, ay = v3.at.y / canvas.height * H;
+    drawFx(ax - bird.x, ay - bird.y);
+    drawHUD();
+    if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${0.7 * fx.flash})`; ctx.fillRect(0, 0, W, H); }
+    ctx.save(); ctx.globalAlpha = 0.9; text('flappyreps.com', W > H ? 20 * unit : W / 2, H - 20 * unit, 10 * unit, { align: W > H ? 'left' : 'center' }); ctx.restore();
+  }
+  // The player, bottom right, in the camera's own shape.
+  function drawCamWindow() {
+    const src = frameSource || (video.readyState >= 2 && video.videoWidth ? video : null);
+    if (!src) return;
+    const vw = frameSource ? src.width : src.videoWidth, vh = frameSource ? src.height : src.videoHeight;
+    const w = vw > vh ? Math.min(W * 0.42, H * 0.36) : W * 0.29, h = w * vh / vw, x = W - w - 22 * unit, y = H - h - 44 * unit, r = 22 * unit;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 24 * unit; ctx.shadowOffsetY = 8 * unit;
+    rrect(x - 3 * unit, y - 3 * unit, w + 6 * unit, h + 6 * unit, r + 3 * unit); ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.restore();
+    ctx.save();
+    rrect(x, y, w, h, r); ctx.clip();
+    ctx.translate(x + w, y); ctx.scale(-1, 1);
+    ctx.drawImage(src, 0, 0, vw, vh, 0, 0, w, h);
+    ctx.restore();
+  }
+
   // ---------- Loop ----------
   function frame(now) {
-    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    tune3D(now - lastFrame);
+    const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));   // the first frame can be stamped before this script ran: a negative step froze the game on load
     lastFrame = now;
     update(dt);
     render();
@@ -3105,7 +3202,11 @@
   window.addEventListener('pagehide', () => { if (duel.on) duelSend('bye'); });
 
   // Expose a little for debugging in the console.
-  window.__pushupBird = { get state() { return state; }, get score() { return score; }, get mode() { return mode; }, setMode, get runs() { return runs; }, get pose() { return pose; }, get pipes() { return pipes; }, get extras() { return extras; }, tracking, bird, fx, onPoint, onHit, get lastClip() { return lastClip; }, get recMime() { return recMime; }, calib, sizeUse, run, daily, duel, SKINS, buildFrames, forceSkin: (id) => { skinId = id; FR = buildFrames(id); }, get ghost() { return ghost; }, setSkin, get skin() { return skinId; }, lifetimeReps,
+  document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+  document.getElementById('views').hidden = !V3_AVAILABLE;
+  setView(v3.want ? '3d' : '2d');
+  window.__pushupBird = { get view3d() { return { want: v3.want, ready: !!v3.api, failed: v3.failed, shown: v3.clean, quality: v3.api && v3.api.quality, info: v3.api && v3.api.info.render, lose: () => v3.api.canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext() }; }, setView,
+    get state() { return state; }, get score() { return score; }, get mode() { return mode; }, setMode, get runs() { return runs; }, get pose() { return pose; }, get pipes() { return pipes; }, get extras() { return extras; }, tracking, bird, fx, onPoint, onHit, get lastClip() { return lastClip; }, get recMime() { return recMime; }, calib, sizeUse, run, daily, duel, SKINS, buildFrames, forceSkin: (id) => { skinId = id; FR = buildFrames(id); }, get ghost() { return ghost; }, setSkin, get skin() { return skinId; }, lifetimeReps,
     // Debug helpers: step the simulation and draw a frame without the rAF loop (used for headless checks).
     _debug: { render, step: (dt) => { update(dt); render(); }, setState: (s) => { state = s; stateTimer = 0; },
       // Offline rendering: seek the source video to t seconds, run the tracker on that frame, resolve when landmarks arrive.

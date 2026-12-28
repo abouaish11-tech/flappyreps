@@ -97,6 +97,18 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   `fx` object (`onPoint`, `onHit`, `updateFx`, `drawFx`). The camera feed is
   drawn desaturated with a vignette. `drawPoseGuide()` shows the silhouette in
   the ready state until a body is detected.
+- **2D / 3D look** (2026-12-29, the user's ask: "an option where I can choose 2d or 3d", sky islands picked from mock-ups).
+  `#views` on the intro, saved in `pushup-bird-view`. NOT public yet: `V3_PUBLIC = false` shows it only on localhost or after
+  opening `?3d=1` (remembered in `pushup-bird-3d`, `?3d=0` undoes it) until the user approves it on their iPhone.
+  `view3d.js` (ES module, three.js 0.170 from jsDelivr, both loaded only when 3D is chosen; bump the `?v=` in
+  `load3D()` when it changes) draws the game's own state and changes no rule: `renderScene()` hands over to `renderScene3D()`,
+  which draws the WebGL canvas into the 2D canvas, then the camera window (bottom right), fx, HUD (`text()`/`panel()` switch to a clean
+  font while `v3.clean`), so clips just work (laptop clips are a 9:16 cut from the middle). Getting into position, calibrating, duels
+  and the intro stay 2D. World: 5 recycled chunks on a looping path, pooled pipes, all generated in code; ~130k triangles, ~65 draw calls,
+  4.6 ms a frame on the M2 at full size. `tune3D()` steps the size/shadows down when frames are slow and undoes a step that doesn't
+  help (iPhone Low Power Mode caps at 30 fps). A lost WebGL context or failed load falls back to 2D. `?q3=0..3` fixes the quality.
+  Bench: `view3d.js` (Chrome, real tracker with `CAM=` a video), `view3d_webkit.js` (Safari's engine, records a clip).
+- The loop's `dt` is clamped at 0: a first frame stamped before the script ran made `flapT` negative and froze the page on load (fixed 2026-12-29).
 - `window.__pushupBird._debug` has `render`, `step(dt)`, `setState`, `addPipe`
   so frames can be drawn headlessly when the tab is hidden (rAF is paused).
 - Pipes are drawn in `drawPipe()` from the `PIPE_THEMES` palette named by the
