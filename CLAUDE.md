@@ -103,10 +103,13 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   `view3d.js` (ES module, three.js 0.170 from jsDelivr, both loaded only when 3D is chosen; bump the `?v=` in
   `load3D()` when it changes) draws the game's own state and changes no rule: `renderScene()` hands over to `renderScene3D()`,
   which draws the WebGL canvas into the 2D canvas, then the camera window (bottom right), fx, HUD (`text()`/`panel()` switch to a clean
-  font while `v3.clean`), so clips just work (laptop clips are a 9:16 cut from the middle). Getting into position, calibrating, duels
+  font while `v3.clean`), so clips just work (laptop clips are a 9:16 cut around the bird). Getting into position, calibrating, duels
   and the intro stay 2D. World: 5 recycled chunks on a looping path, pooled pipes, all generated in code; ~130k triangles, ~65 draw calls,
   4.6 ms a frame on the M2 at full size. `tune3D()` steps the size/shadows down when frames are slow and undoes a step that doesn't
   help (iPhone Low Power Mode caps at 30 fps). A lost WebGL context or failed load falls back to 2D. `?q3=0..3` fixes the quality.
+  Camera: beside the bird (`SIDE` 3.7 to its right), not straight behind. The user's first squat run (Dec 29) couldn't tell up from
+  down: the bird covered the pipes and far gaps shrank to mid-screen. They picked the angled camera of three mock-ups; the next
+  gap glows amber/green and arrows by the bird (`drawGapGuide()`) point the way until it's level. Right-hand islands keep clear of it.
   Bench: `view3d.js` (Chrome, real tracker with `CAM=` a video), `view3d_webkit.js` (Safari's engine, records a clip).
 - The loop's `dt` is clamped at 0: a first frame stamped before the script ran made `flapT` negative and froze the page on load (fixed 2026-12-29).
 - `window.__pushupBird._debug` has `render`, `step(dt)`, `setState`, `addPipe`

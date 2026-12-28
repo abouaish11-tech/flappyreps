@@ -2659,7 +2659,7 @@
   const v3 = { want: V3_AVAILABLE && (localStorage.getItem(VIEW_KEY) === '3d'), api: null, loading: null, failed: false, clean: false, ms: 0, n: 0, was: 0, fixed: false, at: { x: 0, y: 0 } };
   function load3D() {
     if (v3.api || v3.loading || v3.failed) return;
-    v3.loading = import('./view3d.js?v=20261229a').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
+    v3.loading = import('./view3d.js?v=20261229b').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
         // Phones may take the graphics memory back (app in the background): 2D carries on until 3D is rebuilt.
         api.canvas.addEventListener('webglcontextlost', () => { if (v3.api === api) { v3.api = null; setTimeout(() => { if (v3.want) load3D(); }, 800); } }, { once: true });
         if (/[?&]q3=\d/.test(location.search)) { api.setQuality(+location.search.match(/q3=(\d)/)[1]); v3.fixed = true; } })
@@ -2696,10 +2696,11 @@
     ctx.save();
     if (fx.shake > 0) { const m = 16 * unit * fx.shake * fx.shake; ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m); }
     ctx.imageSmoothingEnabled = true;
-    // A laptop's clip is a 9:16 cut from the middle of the picture: the bird is always there.
-    const cut = clipPass ? cv.height * W / H : cv.width, x0 = (cv.width - cut) / 2;
+    // A laptop's clip is a 9:16 cut of the picture, placed so the bird sits where it does on a phone.
+    const cut = clipPass ? cv.height * W / H : cv.width, x0 = Math.min(cv.width - cut, Math.max(0, v3.at.x / canvas.width * cv.width - cut * 0.22));
     ctx.drawImage(cv, x0, 0, cut, cv.height, 0, 0, W, H);
     ctx.restore();
+    drawGapGuide(clipPass ? 1280 / canvas.height : 1, clipPass ? (v3.at.x / canvas.width * cv.width - x0) / cut * W : v3.at.x);
     drawOverheatHaze();
     if (state === 'over') { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(0, 0, W, H); }
     drawCamWindow();
@@ -2709,6 +2710,22 @@
     drawHUD();
     if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${0.7 * fx.flash})`; ctx.fillRect(0, 0, W, H); }
     ctx.save(); ctx.globalAlpha = 0.9; text('flappyreps.com', W > H ? 20 * unit : W / 2, H - 20 * unit, 10 * unit, { align: W > H ? 'left' : 'center' }); ctx.restore();
+  }
+  // Arrows by the bird point the way until it's level with the next gap (which glows amber, then green).
+  function drawGapGuide(k, x) {
+    const { dir, y } = v3.at;
+    if (state !== 'playing' || !dir) return;
+    const beat = (performance.now() / 500) % 1, y0 = y * k + dir * 78 * unit;
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (let i = 0; i < 3; i++) {
+      const cy = y0 + dir * i * 30 * unit;
+      ctx.globalAlpha = 0.35 + 0.65 * Math.max(0, 1 - Math.abs(beat * 3 - i));
+      ctx.beginPath(); ctx.moveTo(x - 40 * unit, cy - dir * 18 * unit); ctx.lineTo(x, cy + dir * 10 * unit); ctx.lineTo(x + 40 * unit, cy - dir * 18 * unit);
+      ctx.strokeStyle = 'rgba(8,20,40,0.45)'; ctx.lineWidth = 18 * unit; ctx.stroke();
+      ctx.strokeStyle = '#ffb020'; ctx.lineWidth = 13 * unit; ctx.stroke();
+    }
+    ctx.restore();
   }
   // The player, bottom right, in the camera's own shape.
   function drawCamWindow() {

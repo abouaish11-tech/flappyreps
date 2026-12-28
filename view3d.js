@@ -20,7 +20,8 @@ const breathe = () => new Promise((r) => setTimeout(r, 0));   // lets the camera
 const CHUNK = 42, CHUNKS = 5, LEN = CHUNK * CHUNKS;
 const S = 7.2, Y0 = 0.9, MID = 4.25;     // the play area's height in world units, its floor, its middle
 const PER_PX = 0.03;                     // world units flown per game pixel (at unit 1)
-const pathX = (z) => Math.sin(z * Math.PI * 4 / LEN) * 2;
+const pathX = (z) => Math.sin(z * Math.PI * 4 / LEN) * 1.5;
+const SIDE = 3.7;                        // how far to the right of the bird the camera flies
 const HAZE = '#bfe0f2';
 
 function canvasTex(w, h, draw, srgb = true) {
@@ -204,7 +205,7 @@ export async function create(W, H) {
     const G = new T.Group(), isl = [], trunks = [], falls = [], bag = { leaf: [], pink: [], grass: [], flower: [], cloud: [] }, put = (k) => bag[k].push([M.clone(), C.clone()]);
     const blob = (k, p, rx, ry, n, size, li) => { for (let i = 0; i < n; i++) { const d = new V(r() * 2 - 1, r() * 2 - 0.7, r() * 2 - 1).normalize(), q = 0.7 + 0.34 * r(), s = size * (0.8 + 0.6 * r()); Q.setFromUnitVectors(F, d.clone().add(new V((r() - 0.5) * 0.9, 0.4 + (r() - 0.5) * 0.9, (r() - 0.5) * 0.9)).normalize()).multiply(new T.Quaternion().setFromAxisAngle(F, r() * 6.28)); M.compose(new V(p.x + d.x * rx * q, p.y + d.y * ry * q, p.z + d.z * rx * q), Q, new V(s, s, s)); C.setScalar(li * (0.66 + 0.34 * (d.y * 0.5 + 0.5)) + 0.1 * r()); put(k); } };
     // Local z runs 0..-CHUNK; the path is periodic over the whole loop, so chunk c always sees the same bend.
-    for (let i = 0; i < 7; i++) { const s = i % 2 ? 1 : -1, z = -(i + r() * 0.6) * CHUNK / 7, R0 = 1.8 + 2.1 * r(), I = island(pathX(z - c * CHUNK) + s * (R0 + 4 + 4.5 * r()), -1.4 + 5.6 * r(), z, R0, R0 * (1.5 + r()), c * 10 + i + 1); I.near = true; isl.push(I); if (i % 4 === 1) falls.push(I); }
+    for (let i = 0; i < 7; i++) { const s = i % 2 ? 1 : -1, z = -(i + r() * 0.6) * CHUNK / 7, R0 = 1.8 + 2.1 * r(), I = island(pathX(z - c * CHUNK) + s * (R0 + (s > 0 ? SIDE + 4.2 : 4) + 4.5 * r()), -1.4 + 5.6 * r(), z, R0, R0 * (1.5 + r()), c * 10 + i + 1); I.near = true; isl.push(I); if (i % 4 === 1) falls.push(I); }
     for (let i = 0; i < 4; i++) { const s = i % 2 ? 1 : -1, z = -(i + r()) * CHUNK / 4, R0 = 5.5 + 5.5 * r(), I = island(s * (20 + 20 * r()), -5 + 15 * r(), z, R0, R0 * (1.1 + 0.7 * r()), c * 10 + i + 80); isl.push(I); if (i % 2) falls.push(I); }
     for (const I of isl) {
       const nt = I.near ? (I.R > 2.6 ? 2 : 1) : 3;
@@ -229,6 +230,9 @@ export async function create(W, H) {
   const pipeM = Object.fromEntries([['green', '#1f9a25', 0.05], ['steel', '#4d6a85', 0.2]].map(([k, c, m]) => [k, detail(new T.MeshStandardMaterial({ color: c, roughness: 0.27, metalness: m, side: T.DoubleSide }), nT, PIPE, '.012', 'pipe')])), dark = new T.MeshBasicMaterial({ color: '#041003' });
   const bases = [0, 1, 2].map((k) => { const a = island(0, -2.3, 0, 1.75, 3.1, 100 + k, 28).g, b = island(0, 5.5, 0, 2.7, 1.5, 150 + k, 28).g; return [a, b]; });
   const pool = Array.from({ length: 7 }, (_, i) => { const mk = (up) => { const G = new T.Group(), p = new T.Mesh(pg, pipeM.green), d = new T.Mesh(plugG, dark), l = new T.Mesh(bases[i % 3][up], landM); if (up) { p.rotation.x = Math.PI; d.rotation.x = Math.PI; if (up) p.scale.y = 1.9; } p.castShadow = l.castShadow = p.receiveShadow = l.receiveShadow = true; G.add(p, d, l); scene.add(G); return { G, p }; }; return { lo: mk(0), up: mk(1) }; });
+  // A sheet of light in each gap: green when you're level with it, amber when you have to move.
+  const gateT = cutTex(64, 64, (g) => { const f = g.createLinearGradient(0, 0, 0, 64); f.addColorStop(0, 'rgba(255,255,255,1)'); f.addColorStop(0.3, 'rgba(255,255,255,.35)'); f.addColorStop(0.7, 'rgba(255,255,255,.35)'); f.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64); });
+  for (const o of pool) { o.gateM = new T.MeshBasicMaterial({ map: gateT, transparent: true, depthWrite: false, side: T.DoubleSide, fog: false, toneMapped: false }); o.gate = new T.Mesh(card, o.gateM); o.gate.renderOrder = 4; scene.add(o.gate); }
   const faceT = canvasTex(128, 128, (g) => { g.fillStyle = '#1b2030'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#f4f6fb'; g.fillRect(9, 9, 110, 110); g.fillStyle = '#d5dcea'; g.fillRect(100, 9, 19, 110); g.fillRect(9, 100, 110, 19); g.strokeStyle = '#d3203a'; g.lineWidth = 13; g.lineCap = 'round'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(60 + 32 * s, 38); g.lineTo(60 + 12 * s, 50); g.stroke(); } g.fillStyle = '#1b2030'; g.fillRect(34, 54, 13, 20); g.fillRect(73, 54, 13, 20); g.beginPath(); g.arc(60, 98, 17, Math.PI * 1.1, Math.PI * 1.9); g.lineWidth = 8; g.strokeStyle = '#1b2030'; g.stroke(); });
   const boxG = new T.BoxGeometry(1, 1, 1), boxM = new T.MeshStandardMaterial({ map: faceT, roughness: 0.6, emissive: '#ff2a2a', emissiveIntensity: 0 }), hoopG = new T.TorusGeometry(1, 0.13, 12, 44), hoopM = new T.MeshStandardMaterial({ color: '#ffc21a', metalness: 0.75, roughness: 0.2, emissive: '#c88400', emissiveIntensity: 0.55 });
   const things = Array.from({ length: 4 }, () => { const b = new T.Mesh(boxG, boxM), h = new T.Mesh(hoopG, hoopM); b.castShadow = h.castShadow = true; scene.add(b, h); return { b, h }; });
@@ -241,23 +245,27 @@ export async function create(W, H) {
     // s: { W, H, unit, now (s), dist (px scrolled), x, y, vy, tilt, state, pipes, extras, look, heat, ghostY, ground, stage }
     render(s) {
       const w = Math.round(s.W * QUAL[quality][0]), h = Math.round(s.H * QUAL[quality][0]), dt = clamp(s.now - last, 0, 0.05); last = s.now;
-      if (w !== cw || h !== ch) { cw = w; ch = h; R.setSize(w, h, false); cam.aspect = w / h; cam.fov = h > w ? 64 : 52; cam.updateProjectionMatrix(); }
+      if (w !== cw || h !== ch) { cw = w; ch = h; R.setSize(w, h, false); cam.aspect = w / h; cam.fov = h > w ? 58 : 46; cam.updateProjectionMatrix(); }
       if (look !== s.look) { if (bird) { holder.remove(bird); bird.dispose(); } look = s.look; bird = makeBird(look, texS, texL); bird.scale.setScalar(0.6); bird.rotation.y = Math.PI; holder.add(bird); }
-      const k = PER_PX / s.unit, yy = (y) => Y0 + (s.ground - y) / s.H * S, z = -((s.dist * k) % LEN), X = pathX(z), y = yy(s.y), vy = -s.vy / s.H * S, port = h > w, back = port ? 5.6 : 6.6;
+      const k = PER_PX / s.unit, yy = (y) => Y0 + (s.ground - y) / s.H * S, z = -((s.dist * k) % LEN), X = pathX(z), y = yy(s.y), vy = -s.vy / s.H * S, port = h > w, back = 6.6;
       const over = s.state === 'over' ? s.stage : 0;               // seconds since the crash: the bird tumbles out of the picture
       holder.position.set(X, y - over * over * 7, z); holder.rotation.set(clamp(vy * 0.07, -0.42, 0.4) + 0.1 - over * 2.5, 0, clamp((pathX(z - 2) - X) * -0.5, -0.3, 0.3) + over * 1.5); holder.visible = over < 1.6;
       phase += dt * (over ? 4 : vy > 0.4 ? 22 : 15); bird.flap(phase, vy < -2 ? 0.55 : 1); bird.heat(s.heat);
       if (s.ghostY !== null) { if (!ghost) { ghost = makeBird('diamond', texS, texL, true); ghost.scale.setScalar(0.56); ghost.rotation.y = Math.PI; ghostH.add(ghost); } ghostH.position.set(X + 0.9, yy(s.ghostY), z - 0.5); ghost.flap(phase * 0.8, 1); } ghostH.visible = s.ghostY !== null;
-      cam.position.set(lerp(X, pathX(z + back), 0.8), lerp(y, MID, port ? 0.42 : 0.5) + (port ? 1.45 : 1.2), z + back); cam.lookAt(pathX(z - 9), lerp(y, MID, port ? 0.6 : 0.62) + (port ? 0.05 : -0.35), z - 9);
+      // The camera flies beside the bird, on its right: from straight behind, the bird covered the pipes and far gaps all
+      // shrank to the middle of the screen, so players couldn't tell up from down.
+      cam.position.set(lerp(X, pathX(z + back), 0.8) + SIDE, lerp(y, MID, 0.75) + 1.2, z + back); cam.lookAt(X + (port ? 0.4 : 1.2), lerp(y, MID, 0.85) - 0.3, z - 3);
       sun.target.position.set(X, 2, z - 10); sun.position.copy(sun.target.position).addScaledVector(sunDir, 45);
       // Chunk c covers z = -c*CHUNK .. -(c+1)*CHUNK, repeated every LEN.
       chunks.forEach((G, c) => { let b = -c * CHUNK; while (b - CHUNK > z + back + 2) b -= LEN; G.position.z = b; });
       sea.position.set(0, -15, z - (z % TILE)); bow.position.set(-26 + X, -14, z - 180); fallT += dt; fallM.uniforms.t.value = fallT;
       const zAt = (px) => z - (px - s.x) * k, enter = (px, half) => smooth(s.W + half * 1.2, s.W * 0.86, px);   // things rise out of the clouds as they come into play
+      const r0 = 20 * s.unit, next = s.state === 'playing' ? s.pipes.find((p) => p.x + p.w > s.x) : null, dir = !next ? 0 : s.y - r0 < next.top + 0.012 * s.H ? 1 : s.y + r0 > next.bottom - 0.012 * s.H ? -1 : 0;   // 1 = go down, -1 = go up
       pool.forEach((o, i) => {
-        const p = s.pipes[i]; o.lo.G.visible = o.up.G.visible = !!p; if (!p) return;
+        const p = s.pipes[i]; o.lo.G.visible = o.up.G.visible = !!p; o.gate.visible = !!p && p.x + p.w > s.x; if (!p) return;
         const zc = zAt(p.x + p.w / 2), wide = p.w / (79 * s.unit), sx = wide > 1.5 ? 1.25 : 1, x = pathX(zc), rise = 1 - enter(p.x, p.w), gone = smooth(0.35 + 0.75 * wide, 1.7 + 0.75 * wide, zc - z), m = p.boss ? pipeM.steel : pipeM.green, pad = 0.2;   // passed pipes part, or the camera would fly through them
         o.lo.G.position.set(x, yy(p.bottom) - pad - rise * 7 - gone * 7, zc); o.up.G.position.set(x, yy(p.top) + pad + rise * 9 + gone * 9, zc);
+        if (o.gate.visible) { const a = yy(p.bottom) - pad, b = yy(p.top) + pad; o.gate.position.set(x, (a + b) / 2, zc); o.gate.scale.set(1.5 * sx, b - a, 1); o.gateM.color.set(p !== next ? '#ffffff' : dir ? '#ffb020' : '#35ff6b'); o.gateM.opacity = p !== next ? 0.3 : 0.7; }
         o.lo.G.scale.set(sx, 1, wide > 1.5 ? wide : 1); o.up.G.scale.copy(o.lo.G.scale); o.lo.p.material = o.up.p.material = m;
       });
       things.forEach((o, i) => {
@@ -267,7 +275,7 @@ export async function create(W, H) {
       });
       boxM.emissiveIntensity = 0.18 + 0.18 * Math.sin(s.now * 9);
       R.render(scene, cam);
-      v.set(X, y, z).project(cam); return { x: (v.x * 0.5 + 0.5) * s.W, y: (0.5 - v.y * 0.5) * s.H };
+      v.set(X, y, z).project(cam); return { x: (v.x * 0.5 + 0.5) * s.W, y: (0.5 - v.y * 0.5) * s.H, dir };   // where the bird is on screen
     },
   };
   api.setQuality(0);
