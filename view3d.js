@@ -233,6 +233,27 @@ export async function create(W, H) {
   // A sheet of light in each gap: green when you're level with it, amber when you have to move.
   const gateT = cutTex(64, 64, (g) => { const f = g.createLinearGradient(0, 0, 0, 64); f.addColorStop(0, 'rgba(255,255,255,1)'); f.addColorStop(0.3, 'rgba(255,255,255,.35)'); f.addColorStop(0.7, 'rgba(255,255,255,.35)'); f.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64); });
   for (const o of pool) { o.gateM = new T.MeshBasicMaterial({ map: gateT, transparent: true, depthWrite: false, side: T.DoubleSide, fog: false, toneMapped: false }); o.gate = new T.Mesh(card, o.gateM); o.gate.renderOrder = 4; scene.add(o.gate); }
+  // The light trail: from the bird through the gaps ahead. Flat = you're level, a bend = move. One tube whose centre line
+  // is rewritten every frame, drawn three times (white core, colour, glow), with beads that drift towards the bird.
+  const TN = 72, TR = 7, tg = new T.BufferGeometry(), tp = new Float32Array((TN + 1) * TR * 3), tn = new Float32Array(tp.length), ti = [];
+  for (let i = 0; i < TN; i++) for (let j = 0; j < TR; j++) { const a = i * TR + j, b = i * TR + (j + 1) % TR; ti.push(a, a + TR, b, b, a + TR, b + TR); }
+  tg.setIndex(ti); tg.setAttribute('position', new T.BufferAttribute(tp, 3).setUsage(T.DynamicDrawUsage)); tg.setAttribute('off', new T.BufferAttribute(tn, 3).setUsage(T.DynamicDrawUsage));
+  const trail = new T.Group(), trailC = { value: new T.Color() }; scene.add(trail);
+  for (const [rad, op, core] of [[0.26, 0.2, 0], [0.12, 0.62, 0], [0.05, 1, 1]]) { const q = new T.Mesh(tg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { c: core ? { value: new T.Color('#ffffff') } : trailC, r: { value: rad }, o: { value: op } }, vertexShader: 'attribute vec3 off; uniform float r; void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position+off*r,1.); }', fragmentShader: 'uniform vec3 c; uniform float o; void main(){ gl_FragColor=vec4(c,o);\n#include <colorspace_fragment>\n}' })); q.frustumCulled = false; q.renderOrder = 6; trail.add(q); }
+  const beadM = new T.MeshBasicMaterial({ toneMapped: false, fog: false }), beads = new T.InstancedMesh(new T.SphereGeometry(0.17, 12, 8), beadM, 24); beads.frustumCulled = false; beads.renderOrder = 7; trail.add(beads);
+  // Where to be at each distance ahead: hold your height if it fits the next gap, else go to the nearest height that does.
+  function planTrail(s) {
+    let h = s.y; const kn = [[0, h]];
+    for (const p of s.pipes) {
+      if (p.x + p.w <= s.x + 4 * s.unit) continue;
+      const m = Math.min(78 * s.unit, (p.bottom - p.top) * 0.35), t = clamp(h, p.top + m, p.bottom - m), x0 = kn[kn.length - 1][0];
+      let x1 = lerp(x0, p.x - s.x - 10 * s.unit, 0.85);
+      for (const e of s.extras) if (e.kind === 'box' && e.x - s.x > x0 && e.x < p.x) x1 = Math.min(x1, e.x - e.s / 2 - 30 * s.unit - s.x);   // clear of a box before reaching it
+      kn.push([Math.max(x0 + 1, x1), t], [Math.max(x0 + 2, p.x + p.w - s.x + 10 * s.unit), t]); h = t;
+    }
+    return kn;
+  }
+  const along = (kn, px) => { for (let i = 1; i < kn.length; i++) if (px <= kn[i][0]) { const a = kn[i - 1], b = kn[i]; return lerp(a[1], b[1], smooth(a[0], b[0], px)); } return kn[kn.length - 1][1]; };
   const faceT = canvasTex(128, 128, (g) => { g.fillStyle = '#1b2030'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#f4f6fb'; g.fillRect(9, 9, 110, 110); g.fillStyle = '#d5dcea'; g.fillRect(100, 9, 19, 110); g.fillRect(9, 100, 110, 19); g.strokeStyle = '#d3203a'; g.lineWidth = 13; g.lineCap = 'round'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(60 + 32 * s, 38); g.lineTo(60 + 12 * s, 50); g.stroke(); } g.fillStyle = '#1b2030'; g.fillRect(34, 54, 13, 20); g.fillRect(73, 54, 13, 20); g.beginPath(); g.arc(60, 98, 17, Math.PI * 1.1, Math.PI * 1.9); g.lineWidth = 8; g.strokeStyle = '#1b2030'; g.stroke(); });
   const boxG = new T.BoxGeometry(1, 1, 1), boxM = new T.MeshStandardMaterial({ map: faceT, roughness: 0.6, emissive: '#ff2a2a', emissiveIntensity: 0 }), hoopG = new T.TorusGeometry(1, 0.13, 12, 44), hoopM = new T.MeshStandardMaterial({ color: '#ffc21a', metalness: 0.75, roughness: 0.2, emissive: '#c88400', emissiveIntensity: 0.55 });
   const things = Array.from({ length: 4 }, () => { const b = new T.Mesh(boxG, boxM), h = new T.Mesh(hoopG, hoopM); b.castShadow = h.castShadow = true; scene.add(b, h); return { b, h }; });
@@ -268,6 +289,16 @@ export async function create(W, H) {
         if (o.gate.visible) { const a = yy(p.bottom) - pad, b = yy(p.top) + pad; o.gate.position.set(x, (a + b) / 2, zc); o.gate.scale.set(1.5 * sx, b - a, 1); o.gateM.color.set(p !== next ? '#ffffff' : dir ? '#ffb020' : '#35ff6b'); o.gateM.opacity = p !== next ? 0.3 : 0.7; }
         o.lo.G.scale.set(sx, 1, wide > 1.5 ? wide : 1); o.up.G.scale.copy(o.lo.G.scale); o.lo.p.material = o.up.p.material = m;
       });
+      trail.visible = !!next;
+      if (next) {
+        const kn = planTrail(s), a0 = 8 * s.unit, end = kn[kn.length - 1][0], pt = (px) => { const zz = z - px * k; return v.set(pathX(zz), yy(along(kn, px)), zz); }, dx = (end - a0) / TN;
+        for (let i = 0; i <= TN; i++) {
+          const px = a0 + dx * i, y0 = pt(px - 2).y, y1 = pt(px + 2).y, L = Math.hypot(y1 - y0, 4 * k), ny = 4 * k / L, nz = (y1 - y0) / L; pt(px);
+          for (let j = 0; j < TR; j++) { const q = (i * TR + j) * 3, c = Math.cos(j / TR * 6.2832), e = Math.sin(j / TR * 6.2832); tp[q] = v.x; tp[q + 1] = v.y; tp[q + 2] = v.z; tn[q] = c; tn[q + 1] = e * ny; tn[q + 2] = e * nz; }
+        }
+        tg.attributes.position.needsUpdate = tg.attributes.off.needsUpdate = true; trailC.value.set(dir ? '#ff9d00' : '#22ff66'); beadM.color.copy(trailC.value);
+        const step = 62 * s.unit; let n = 0; for (let d = step - (s.dist % step); d < end && n < 24; d += step) if (d > 26 * s.unit) beads.setMatrixAt(n++, M.makeTranslation(pt(d))); beads.count = n; beads.instanceMatrix.needsUpdate = true;
+      }
       things.forEach((o, i) => {
         const e = s.extras[i]; o.b.visible = o.h.visible = false; if (!e) return; const zc = zAt(e.x), sz = e.s / s.H * S, grow = enter(e.x, e.s);
         if (e.kind === 'box') { o.b.visible = true; o.b.position.set(pathX(zc), yy(e.y), zc); o.b.scale.setScalar(sz * 1.15 * grow + 0.001); o.b.rotation.set(Math.sin(e.t * 3) * 0.1, Math.sin(e.t * 2.2) * 0.25, 0); }

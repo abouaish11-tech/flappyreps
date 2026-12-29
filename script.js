@@ -2248,7 +2248,7 @@
   // Thermometer on the right edge: fills yellow → orange → red as the bird overheats (tiredness).
   function drawThermo() {
     const k = Math.min(1, run.oh || 0), st = ohStage();
-    const x = W - 34 * unit, top = H * 0.2, th = Math.min(H * 0.22, 190 * unit), tw = 14 * unit, br = 14 * unit, by = top + th + br * 0.6;
+    const x = v3.clean ? 34 * unit : W - 34 * unit, top = H * 0.2, th = Math.min(H * 0.22, 190 * unit), tw = 14 * unit, br = 14 * unit, by = top + th + br * 0.6;
     const col = st >= 3 ? '#ff2a12' : st >= 2 ? '#ff8a1f' : st >= 1 ? '#ffb52a' : '#ffd23f';
     ctx.save();
     ctx.fillStyle = 'rgba(10,10,20,0.6)'; ctx.fillRect(x - 22 * unit, top - 12 * unit, 44 * unit, th + br * 2 + 20 * unit);
@@ -2651,15 +2651,15 @@
   // The player picks 2D or 3D on the intro (`pushup-bird-view`). Only the drawing changes: the 3D view gets the
   // same bird, pipes and extras. Getting into position and calibrating always uses the full camera picture;
   // once that's done the 3D world takes over with the camera in a small window. Duels stay 2D for now.
-  // Not public yet: the choice shows with ?3d=1 (remembered on that browser, ?3d=0 undoes it) or on localhost.
-  const V3_PUBLIC = false, VIEW_KEY = 'pushup-bird-view', V3_OK_KEY = 'pushup-bird-3d';
+  // Public since 2026-12-29, 2D is the default. V3_PUBLIC = false hides the choice again except after opening ?3d=1.
+  const V3_PUBLIC = true, VIEW_KEY = 'pushup-bird-view', V3_OK_KEY = 'pushup-bird-3d';
   const v3Param = new URLSearchParams(location.search).get('3d');
   if (v3Param === '1') localStorage.setItem(V3_OK_KEY, '1'); else if (v3Param === '0') localStorage.removeItem(V3_OK_KEY);
   const V3_AVAILABLE = V3_PUBLIC || localStorage.getItem(V3_OK_KEY) === '1' || ['localhost', '127.0.0.1'].includes(location.hostname);
   const v3 = { want: V3_AVAILABLE && (localStorage.getItem(VIEW_KEY) === '3d'), api: null, loading: null, failed: false, clean: false, ms: 0, n: 0, was: 0, fixed: false, at: { x: 0, y: 0 } };
   function load3D() {
     if (v3.api || v3.loading || v3.failed) return;
-    v3.loading = import('./view3d.js?v=20261229b').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
+    v3.loading = import('./view3d.js?v=20261229c').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
         // Phones may take the graphics memory back (app in the background): 2D carries on until 3D is rebuilt.
         api.canvas.addEventListener('webglcontextlost', () => { if (v3.api === api) { v3.api = null; setTimeout(() => { if (v3.want) load3D(); }, 800); } }, { once: true });
         if (/[?&]q3=\d/.test(location.search)) { api.setQuality(+location.search.match(/q3=(\d)/)[1]); v3.fixed = true; } })
@@ -2700,10 +2700,10 @@
     const cut = clipPass ? cv.height * W / H : cv.width, x0 = Math.min(cv.width - cut, Math.max(0, v3.at.x / canvas.width * cv.width - cut * 0.22));
     ctx.drawImage(cv, x0, 0, cut, cv.height, 0, 0, W, H);
     ctx.restore();
-    drawGapGuide(clipPass ? 1280 / canvas.height : 1, clipPass ? (v3.at.x / canvas.width * cv.width - x0) / cut * W : v3.at.x);
     drawOverheatHaze();
     if (state === 'over') { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(0, 0, W, H); }
     drawCamWindow();
+    drawHeightBar();
     // Sparks and "+1"s belong to the bird, which sits elsewhere on screen in this view.
     const full = canvas.width, ax = clipPass ? (v3.at.x / full * cv.width - x0) / cut * W : v3.at.x, ay = v3.at.y / canvas.height * H;
     drawFx(ax - bird.x, ay - bird.y);
@@ -2711,20 +2711,25 @@
     if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${0.7 * fx.flash})`; ctx.fillRect(0, 0, W, H); }
     ctx.save(); ctx.globalAlpha = 0.9; text('flappyreps.com', W > H ? 20 * unit : W / 2, H - 20 * unit, 10 * unit, { align: W > H ? 'left' : 'center' }); ctx.restore();
   }
-  // Arrows by the bird point the way until it's level with the next gap (which glows amber, then green).
-  function drawGapGuide(k, x) {
-    const { dir, y } = v3.at;
-    if (state !== 'playing' || !dir) return;
-    const beat = (performance.now() / 500) % 1, y0 = y * k + dir * 78 * unit;
+  // Height bar, right edge (3D view): the dot is you, the coloured zone is the next gap (green once you're inside it),
+  // the faint one is the gap after that. The light trail in view3d.js says the same thing inside the world.
+  function drawHeightBar() {
+    if (state !== 'playing') return;
+    const bw = 46 * unit, x = W - bw - 22 * unit, t = H * 0.15, b = H * 0.63, Y = (y) => t + Math.min(1, Math.max(0, (y / H - 0.05) / 0.87)) * (b - t);
+    const ahead = pipes.filter((p) => p.x + p.w > bird.x), r = 20 * unit, m = 0.012 * H;
     ctx.save();
-    ctx.lineCap = ctx.lineJoin = 'round';
-    for (let i = 0; i < 3; i++) {
-      const cy = y0 + dir * i * 30 * unit;
-      ctx.globalAlpha = 0.35 + 0.65 * Math.max(0, 1 - Math.abs(beat * 3 - i));
-      ctx.beginPath(); ctx.moveTo(x - 40 * unit, cy - dir * 18 * unit); ctx.lineTo(x, cy + dir * 10 * unit); ctx.lineTo(x + 40 * unit, cy - dir * 18 * unit);
-      ctx.strokeStyle = 'rgba(8,20,40,0.45)'; ctx.lineWidth = 18 * unit; ctx.stroke();
-      ctx.strokeStyle = '#ffb020'; ctx.lineWidth = 13 * unit; ctx.stroke();
-    }
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 16 * unit;
+    rrect(x, t - 12 * unit, bw, b - t + 24 * unit, bw / 2); ctx.fillStyle = 'rgba(12,18,34,0.78)'; ctx.fill();
+    ctx.shadowBlur = 0; ctx.lineWidth = 3 * unit; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.stroke();
+    const zone = (p, pad, fill) => { rrect(x + pad, Y(p.top), bw - pad * 2, Math.max(4, Y(p.bottom) - Y(p.top)), Math.min(bw / 2 - pad, 16 * unit)); ctx.fillStyle = fill; ctx.fill(); };
+    if (ahead[1]) zone(ahead[1], 14 * unit, 'rgba(255,255,255,0.28)');
+    if (ahead[0]) zone(ahead[0], 6 * unit, bird.y - r >= ahead[0].top + m && bird.y + r <= ahead[0].bottom - m ? '#2bf06a' : '#ffae1f');
+    const y = Y(bird.y);
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 10 * unit;
+    ctx.beginPath(); ctx.arc(x + bw / 2, y, 29 * unit, 0, Math.PI * 2); ctx.fillStyle = '#ffd21f'; ctx.fill();
+    ctx.shadowBlur = 0; ctx.lineWidth = 5 * unit; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - 32 * unit, y - 14 * unit); ctx.lineTo(x - 10 * unit, y); ctx.lineTo(x - 32 * unit, y + 14 * unit); ctx.closePath();
+    ctx.fillStyle = '#ffd21f'; ctx.fill(); ctx.lineWidth = 3 * unit; ctx.stroke();
     ctx.restore();
   }
   // The player, bottom right, in the camera's own shape.

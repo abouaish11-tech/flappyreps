@@ -98,8 +98,8 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   drawn desaturated with a vignette. `drawPoseGuide()` shows the silhouette in
   the ready state until a body is detected.
 - **2D / 3D look** (2026-12-29, the user's ask: "an option where I can choose 2d or 3d", sky islands picked from mock-ups).
-  `#views` on the intro, saved in `pushup-bird-view`. NOT public yet: `V3_PUBLIC = false` shows it only on localhost or after
-  opening `?3d=1` (remembered in `pushup-bird-3d`, `?3d=0` undoes it) until the user approves it on their iPhone.
+  `#views` on the intro, saved in `pushup-bird-view`. Public since 2026-12-29 (the user's call), 2D is the
+  default; `V3_PUBLIC = false` hides the choice again except after opening `?3d=1`.
   `view3d.js` (ES module, three.js 0.170 from jsDelivr, both loaded only when 3D is chosen; bump the `?v=` in
   `load3D()` when it changes) draws the game's own state and changes no rule: `renderScene()` hands over to `renderScene3D()`,
   which draws the WebGL canvas into the 2D canvas, then the camera window (bottom right), fx, HUD (`text()`/`panel()` switch to a clean
@@ -109,7 +109,7 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   help (iPhone Low Power Mode caps at 30 fps). A lost WebGL context or failed load falls back to 2D. `?q3=0..3` fixes the quality.
   Camera: beside the bird (`SIDE` 3.7 to its right), not straight behind. The user's first squat run (Dec 29) couldn't tell up from
   down: the bird covered the pipes and far gaps shrank to mid-screen. They picked the angled camera of three mock-ups; the next
-  gap glows amber/green and arrows by the bird (`drawGapGuide()`) point the way until it's level. Right-hand islands keep clear of it.
+  gap glows amber/green and a light trail runs from the bird through the gaps ahead (`planTrail()` in `view3d.js`: flat = level, bends clear of boxes, ignores hoops), and `drawHeightBar()` on the right edge shows you (dot) against the next gap (zone); both replaced the arrows on Dec 29 (the user wanted both). In 3D the thermometer sits on the left. Right-hand islands keep clear of it.
   Bench: `view3d.js` (Chrome, real tracker with `CAM=` a video), `view3d_webkit.js` (Safari's engine, records a clip).
 - The loop's `dt` is clamped at 0: a first frame stamped before the script ran made `flapT` negative and froze the page on load (fixed 2026-12-29).
 - `window.__pushupBird._debug` has `render`, `step(dt)`, `setState`, `addPipe`
