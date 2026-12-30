@@ -51,6 +51,7 @@
   const fmtScore = (m, n) => (MODES[m].hold ? `${n}s` : String(n));
   const BIRD_X_FRAC = 0.32;        // bird sits a third of the way across
   const GAP_FRAC = 0.30;           // gap height as a fraction of frame height
+  const GAP_3D = 1.3;              // the 3D look's gaps are this much taller (user's ask, 2026-12-30: too small to follow on a phone)
   const PIPE_W_FRAC = 0.11;        // pipe width as a fraction of min(W,H)
   const SPAWN_MS = 2500;           // time between pipes at speed 1 (1900 before the rep rhythm)
   const SPAWN_FULL = 2800, SPAWN_HALF = 2000;   // rep rhythm: before a top↔bottom swing / a swing to or from the middle
@@ -1508,9 +1509,10 @@
     }
     const speed = W * (tune.speedFrac ?? BASE_SPEED_FRAC) * speedMult;
     const pipeW = Math.min(W, H) * (tune.pipeW ?? PIPE_W_FRAC);
+    const roomy = v3.clean ? GAP_3D : 1;
     const gap = hold
-      ? H * (HOLD_GAP_START + (HOLD_GAP_END - HOLD_GAP_START) * Math.min(1, holdT / HOLD_GAP_SECS))
-      : H * (gapFracOverride ?? tune.gapFrac ?? GAP_FRAC);
+      ? H * (HOLD_GAP_START + (HOLD_GAP_END - HOLD_GAP_START) * Math.min(1, holdT / HOLD_GAP_SECS)) * roomy
+      : H * (gapFracOverride ?? tune.gapFrac ?? GAP_FRAC * roomy);
     groundX += speed * dt;
 
     spawnTimer -= dt * 1000 * speedMult;
@@ -1537,7 +1539,8 @@
         level = course.next;
         const idx = duel.on ? duel.pipeIdx : run.pipeCount;
         const topY = PLAY_TOP * H, botY = groundTop() - 0.08 * H;
-        const clear = 20 * unit + H * (0.01 + rnd * 0.035);
+        // 3D: half the extra height goes outwards; all of it inwards would let half-reps clear top and bottom gaps.
+        const clear = 20 * unit + H * (0.01 + rnd * 0.035) + gap * (1 - 1 / roomy) / 2;
         cy = level === 0 ? topY - clear + gap / 2
            : level === 1 ? botY + clear - gap / 2
            : (topY + botY) / 2 + (rnd - 0.5) * 0.3 * (botY - topY);
