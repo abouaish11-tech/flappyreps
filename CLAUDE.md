@@ -109,7 +109,7 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   help (iPhone Low Power Mode caps at 30 fps). A lost WebGL context or failed load falls back to 2D. `?q3=0..3` fixes the quality.
   Camera: beside the bird, to its right (`VIEW` in `view3d.js`; `shift` slides the picture right so the bird and gaps clear the camera window), not straight behind. The user's first squat run (Dec 29) couldn't tell up from
   down: the bird covered the pipes and far gaps shrank to mid-screen. They picked the angled camera of three mock-ups; the next
-  gap glows amber/green and a light trail runs from the bird through the gaps ahead (`planTrail()` in `view3d.js`: flat = level, bends clear of boxes, ignores hoops), and `drawHeightBar()` on the right edge shows you (dot) against the next gap (zone); both replaced the arrows on Dec 29 (the user wanted both). In 3D the thermometer sits on the left. Gaps are 30% taller in 3D only (`GAP_3D`, all modes, the user's ask 2026-12-30: too small on a phone); at the top/bottom half of the extra goes outwards so reps stay real. Right-hand islands keep clear of it.
+  gap glows amber/green and a light trail runs from the bird through the gaps ahead (`planTrail()` in `view3d.js`: flat = level, bends clear of boxes, ignores hoops), and `drawHeightBar()` (small, upper left since 2026-12-30, in place of the thermometer, which is 2D only) shows you (dot) against the next gap (zone); both replaced the arrows on Dec 29 (the user wanted both).  Gaps are 30% taller in 3D only (`GAP_3D`, all modes, the user's ask 2026-12-30: too small on a phone); at the top/bottom half of the extra goes outwards so reps stay real. Right-hand islands keep clear of it.
   **Player on an island** (2026-12-30, the user picked it from two clip mock-ups; upright screens only, laptops keep the window/split clip):
   in 3D the tracker also returns a person mask (`enableSegmentation`, ~+40% tracker time), `takeCutout()` copies picture + mask (joints
   drawn into the mask, it loses the back at the bottom of a push-up) and `placeMe()` in `view3d.js` shows the cut-out on a floating island lower left,
@@ -178,7 +178,9 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   MP4s with collapsed timestamps and an "83 day" duration. Elsewhere it uses MediaRecorder
   on `clipCv.captureStream(30)` with the sfx track, one blob at stop (`?rec=mr` forces this).
   Prefers `video/mp4` (H.264/AAC) and falls back to WebM. Stops 2.6s after game over (runs with score 0 shorter than 3 s are discarded, clips cap at
-  2 min). The `#sharebar` then offers SHARE CLIP: `navigator.share({files})` on
+  2 min). Playing again within those 2.6 s finishes the clip at once (`recEndTimer`, `toReady()`; until 2026-12-30 it was thrown away
+  and the old timer stopped the next run's recording after ~1 s). On Apple the share sheet gets the video alone: with text and a link
+  next to it the user got a share without the video. The next run waits while the sheet is open (`sharing`). The `#sharebar` then offers SHARE CLIP: `navigator.share({files})` on
   phones, a download on desktop. A small `flappyreps.com` watermark is drawn on the
   ground strip so shared clips carry the URL.
 - Payment gate (`paywall.js`, loaded before `script.js`, global `Paywall`): LIVE in

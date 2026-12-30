@@ -677,6 +677,14 @@
   let recDest = null;              // MediaStreamAudioDestinationNode for the sfx
   let recorder = null, recChunks = [], recStream = null, recTrack = null, recStart = 0, recStopTimer = null;
   let lastClip = null;             // { blob, url, ext, seconds, score, mode }
+  let sharing = false;             // the share sheet is open: the next run waits
+  let recEndTimer = null;          // running while the game-over card is still being filmed
+  // Keep filming the game-over card for a moment, then finish the clip. Playing again sooner finishes it
+  // right away (toReady): it used to be thrown away, and this timer then stopped the next run's recording.
+  function endRecordingSoon() { clearTimeout(recEndTimer); recEndTimer = setTimeout(() => {
+    if (wc || recorder) stopRecording(false); else { recEndTimer = null; offerClip(); }   // a run past two minutes already has its clip
+  }, 2600); }
+  function offerClip() { if (lastClip && !lastClip.closed) shareBar.hidden = false; }
   const REC_MAX_MS = 120000;       // cap a single clip at two minutes
   const REC_FPS = 30;
   // Safari's MediaRecorder writes MP4s whose timestamps collapse (a 40 s run plays as ~3 s and
@@ -843,8 +851,7 @@
       }
       recChunks = [];
       recorder = new MediaRecorder(recStream, recMime ? { mimeType: recMime, videoBitsPerSecond: 4_000_000 } : undefined);
-      recorder.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
-      recorder.onstop = () => { if (recChunks.length) finishClip(new Blob(recChunks, { type: recMime || 'video/webm' }), recExt()); };
+      const chunks = recChunks; recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
       recorder.start();                               // one blob at stop; Safari mangles timesliced MP4 chunks
       recStarted();
     } catch (err) { console.warn('recording unavailable', err); recorder = null; }
@@ -885,7 +892,8 @@
     recStopTimer = setTimeout(() => stopRecording(false), REC_MAX_MS);
   }
   function stopRecording(discard) {
-    clearTimeout(recStopTimer);
+    clearTimeout(recStopTimer); clearTimeout(recEndTimer); recEndTimer = null;
+    const info = discard ? null : clipInfo();        // now: finishing takes a moment and the next run may have started
     recDot.hidden = true;
     if (wc) {
       const r = wc; wc = null;
@@ -893,21 +901,26 @@
       r.enc.flush().then(() => {
         r.muxer.finalize();
         try { r.enc.close(); } catch { /* ignore */ }
-        if (!r.failed) finishClip(new Blob([r.target.buffer], { type: 'video/mp4' }), 'mp4');
+        if (!r.failed) finishClip(new Blob([r.target.buffer], { type: 'video/mp4' }), 'mp4', info);
       }).catch((e) => console.warn('finishing clip failed', e));
       return;
     }
     if (!recorder) return;
     const r = recorder; recorder = null;
     if (discard) { r.onstop = null; r.ondataavailable = null; }
+    else { const chunks = recChunks; r.onstop = () => { if (chunks.length) finishClip(new Blob(chunks, { type: recMime || 'video/webm' }), recExt(), info); }; }
     if (r.state !== 'inactive') { try { r.stop(); } catch { /* ignore */ } }
   }
-  function finishClip(blob, ext) {
-    if (lastClip) URL.revokeObjectURL(lastClip.url);
+  function clipInfo() {
     const race = raceOn() && duel.result ? { me: duel.reps, them: duel.oppReps, opp: duelDisplayName(duel.oppName), result: duel.result } : null;
-    lastClip = { blob, url: URL.createObjectURL(blob), ext, seconds: Math.round((performance.now() - recStart) / 1000), score: race ? race.me : score, mode, daily: daily.on, race };
-    shareInfo.textContent = race ? `${race.me}–${race.them} vs ${race.opp} · ${lastClip.seconds}s clip` : `${fmtScore(mode, score)} · ${lastClip.seconds}s clip`;
-    shareBar.hidden = false;
+    return { seconds: Math.round((performance.now() - recStart) / 1000), score: race ? race.me : score, mode, daily: daily.on, race };
+  }
+  function finishClip(blob, ext, info) {
+    if (lastClip) URL.revokeObjectURL(lastClip.url);
+    lastClip = { blob, url: URL.createObjectURL(blob), ext, ...info };
+    const { race } = info;
+    shareInfo.textContent = race ? `${race.me}–${race.them} vs ${race.opp} · ${info.seconds}s clip` : `${fmtScore(info.mode, info.score)} · ${info.seconds}s clip`;
+    shareBar.hidden = state === 'countdown' || state === 'playing';
   }
   async function shareClip() {
     if (!lastClip) return;
@@ -921,8 +934,11 @@
       ? `I got ${fmtScore(lastClip.mode, lastClip.score)} on today's Flappy Reps daily challenge (${MODES[lastClip.mode].label.toLowerCase()}, ${todayLabel()}). Same course for everyone: https://flappyreps.com/?daily=1`
       : `I scored ${fmtScore(lastClip.mode, lastClip.score)} on Flappy Reps (${MODES[lastClip.mode].label.toLowerCase()}). Beat me: https://flappyreps.com`;
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: 'Flappy Reps', text }); return; }
+      // iPhone: the video alone. With a text and link next to it, apps take the text and leave the video out.
+      sharing = true;
+      try { await navigator.share(IS_APPLE ? { files: [file] } : { files: [file], title: 'Flappy Reps', text }); return; }
       catch (err) { if (err && err.name === 'AbortError') return; }
+      finally { sharing = false; }
     }
     // Desktop or no share sheet: download the file instead.
     const a = document.createElement('a');
@@ -1414,9 +1430,9 @@
     // keep the game-over stats card in the clip for a couple of seconds, then finish it
     // Keep any run worth watching (a score, or 3 s of play), not just scoring ones: a run that crashed
     // at the first pipe is often the one people want to share.
-    if (score > 0 || run.t >= 3) setTimeout(() => stopRecording(false), 2600); else stopRecording(true);
+    if (score > 0 || run.t >= 3) endRecordingSoon(); else { stopRecording(true); offerClip(); }
   }
-  function toReady() { state = 'ready'; stateTimer = 0; againBar.hidden = true; }
+  function toReady() { if (recEndTimer) stopRecording(false); state = 'ready'; stateTimer = 0; againBar.hidden = true; }
 
   function updateProTags() {
     if (!window.Paywall) return;
@@ -1540,6 +1556,7 @@
     }
     if (state === 'over') {
       if (duel.on) { if (duel.nextAt && now >= duel.nextAt) { duel.nextAt = 0; toReady(); } return; }
+      if (sharing) stateTimer = Math.min(stateTimer, OVER_MS - 10000);
       if (stateTimer >= OVER_MS) toReady();
       return;
     }
@@ -2262,7 +2279,7 @@
         } else if (run.reps > 0) text(`${run.reps} REPS`, W / 2, H * 0.12 + (daily.on ? 66 : 48) * unit, 10 * unit);
       }
       ctx.restore();
-      if (!MODES[mode].hold) drawThermo();
+      if (!MODES[mode].hold && !v3.clean) drawThermo();   // 3D has the height bar there
       return;
     }
     if (state === 'ready') {
@@ -2319,7 +2336,7 @@
   // Thermometer on the right edge: fills yellow → orange → red as the bird overheats (tiredness).
   function drawThermo() {
     const k = Math.min(1, run.oh || 0), st = ohStage();
-    const x = v3.clean ? 34 * unit : W - 34 * unit, top = H * 0.2, th = Math.min(H * 0.22, 190 * unit), tw = 14 * unit, br = 14 * unit, by = top + th + br * 0.6;
+    const x = W - 34 * unit, top = H * 0.2, th = Math.min(H * 0.22, 190 * unit), tw = 14 * unit, br = 14 * unit, by = top + th + br * 0.6;
     const col = st >= 3 ? '#ff2a12' : st >= 2 ? '#ff8a1f' : st >= 1 ? '#ffb52a' : '#ffd23f';
     ctx.save();
     ctx.fillStyle = 'rgba(10,10,20,0.6)'; ctx.fillRect(x - 22 * unit, top - 12 * unit, 44 * unit, th + br * 2 + 20 * unit);
@@ -2783,25 +2800,22 @@
     if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${0.7 * fx.flash})`; ctx.fillRect(0, 0, W, H); }
     ctx.save(); ctx.globalAlpha = 0.9; text('flappyreps.com', W > H ? 20 * unit : W / 2, H - 20 * unit, 10 * unit, { align: W > H ? 'left' : 'center' }); ctx.restore();
   }
-  // Height bar, right edge (3D view): the dot is you, the coloured zone is the next gap (green once you're inside it),
-  // the faint one is the gap after that. The light trail in view3d.js says the same thing inside the world.
+  // Height bar, upper left (3D view, in the thermometer's place): the dot is you, the coloured zone is the next gap (green
+  // once you're inside it), the faint one is the gap after that. The light trail in view3d.js says the same in the world.
   function drawHeightBar() {
     if (state !== 'playing') return;
-    const bw = 46 * unit, x = W - bw - 22 * unit, t = H * 0.15, b = H * 0.63, Y = (y) => t + Math.min(1, Math.max(0, (y / H - 0.05) / 0.87)) * (b - t);
+    const bw = 22 * unit, x = 30 * unit, t = H * 0.13, b = H * 0.36, Y = (y) => t + Math.min(1, Math.max(0, (y / H - 0.05) / 0.87)) * (b - t);
     const ahead = pipes.filter((p) => p.x + p.w > bird.x), r = 20 * unit, m = 0.012 * H;
     ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 16 * unit;
-    rrect(x, t - 12 * unit, bw, b - t + 24 * unit, bw / 2); ctx.fillStyle = 'rgba(12,18,34,0.78)'; ctx.fill();
-    ctx.shadowBlur = 0; ctx.lineWidth = 3 * unit; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.stroke();
-    const zone = (p, pad, fill) => { rrect(x + pad, Y(p.top), bw - pad * 2, Math.max(4, Y(p.bottom) - Y(p.top)), Math.min(bw / 2 - pad, 16 * unit)); ctx.fillStyle = fill; ctx.fill(); };
-    if (ahead[1]) zone(ahead[1], 14 * unit, 'rgba(255,255,255,0.28)');
-    if (ahead[0]) zone(ahead[0], 6 * unit, bird.y - r >= ahead[0].top + m && bird.y + r <= ahead[0].bottom - m ? '#2bf06a' : '#ffae1f');
-    const y = Y(bird.y);
-    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 10 * unit;
-    ctx.beginPath(); ctx.arc(x + bw / 2, y, 29 * unit, 0, Math.PI * 2); ctx.fillStyle = '#ffd21f'; ctx.fill();
-    ctx.shadowBlur = 0; ctx.lineWidth = 5 * unit; ctx.strokeStyle = '#ffffff'; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x - 32 * unit, y - 14 * unit); ctx.lineTo(x - 10 * unit, y); ctx.lineTo(x - 32 * unit, y + 14 * unit); ctx.closePath();
-    ctx.fillStyle = '#ffd21f'; ctx.fill(); ctx.lineWidth = 3 * unit; ctx.stroke();
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 10 * unit;
+    rrect(x, t - 6 * unit, bw, b - t + 12 * unit, bw / 2); ctx.fillStyle = 'rgba(12,18,34,0.78)'; ctx.fill();
+    ctx.shadowBlur = 0; ctx.lineWidth = 2 * unit; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.stroke();
+    const zone = (p, pad, fill) => { rrect(x + pad, Y(p.top), bw - pad * 2, Math.max(4, Y(p.bottom) - Y(p.top)), Math.min(bw / 2 - pad, 8 * unit)); ctx.fillStyle = fill; ctx.fill(); };
+    if (ahead[1]) zone(ahead[1], 7 * unit, 'rgba(255,255,255,0.28)');
+    if (ahead[0]) zone(ahead[0], 3 * unit, bird.y - r >= ahead[0].top + m && bird.y + r <= ahead[0].bottom - m ? '#2bf06a' : '#ffae1f');
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 6 * unit;
+    ctx.beginPath(); ctx.arc(x + bw / 2, Y(bird.y), 15 * unit, 0, Math.PI * 2); ctx.fillStyle = '#ffd21f'; ctx.fill();
+    ctx.shadowBlur = 0; ctx.lineWidth = 3 * unit; ctx.strokeStyle = '#ffffff'; ctx.stroke();
     ctx.restore();
   }
   function camPicture() {
@@ -3091,7 +3105,7 @@
       duel.matchOver = true;
       duelBar.hidden = false;
       h2hAdd(duel.result);
-      setTimeout(() => stopRecording(false), 2600);   // keep the result card in the clip
+      endRecordingSoon();   // keep the result card in the clip
       if (window.FRAnalytics) FRAnalytics.duel('end', mode);
       return;
     }
@@ -3110,6 +3124,7 @@
 
   function duelRematch(announce) {
     if (announce) duelSend('rematch');
+    if (recEndTimer) stopRecording(false);
     Object.assign(duel, { round: 0, me: 0, them: 0, matchOver: false, result: null, nextAt: 0, iReady: false, oppReady: false });
     duelBar.hidden = true;
     resetRun();
@@ -3191,7 +3206,7 @@
   });
 
   shareBtn.addEventListener('click', () => { ensureAudio(); shareClip(); });
-  document.getElementById('share-close').addEventListener('click', () => { shareBar.hidden = true; });
+  document.getElementById('share-close').addEventListener('click', () => { shareBar.hidden = true; if (lastClip) lastClip.closed = true; });
   if (!canRecord) shareBar.hidden = true;
 
   document.getElementById('quit').addEventListener('click', () => { ensureAudio(); quitToMenu(); });
