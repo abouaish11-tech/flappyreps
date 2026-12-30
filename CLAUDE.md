@@ -342,7 +342,7 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   which sends `pro_link` at most once a day with `player` = `"<pid>|<Polar customer id>"` (opaque ids only, no name or
   email; it reuses the "player" dimension so no new GA dimension was needed). The dashboard's Customers tab joins that
   with Polar (`polar_api.py`, read-only org token in `.polar_token` via `polar_connect.py`) to show each customer's games. Owner opt-out (2026-11-23): `?me=1` sets localStorage
-  `pushup-bird-notrack` and that browser never loads GA again (`?me=0` undoes it, a toast confirms). The dashboard at
+  `pushup-bird-notrack` and that browser never loads GA again (`?me=0` undoes it, a toast confirms). Visits through the free link (`?paywall=0`, the owner and friends) aren't counted either since 2026-12-30, for as long as that tab is open (sessionStorage `pushup-bird-freelink`); nor are localhost and 127.0.0.1 (the test benches). The dashboard at
   `~/FlappyRepsSocialDashboard` (http://127.0.0.1:4167, Website tab) reads them through the GA4 API; since
   2026-12-22 only `?me=1` keeps the owner's visits out (the Egypt and device exclusions were removed at
   the user's request; `exclude_countries`/`exclude_devices` in its `ga4_config.json` are empty).

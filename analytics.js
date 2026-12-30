@@ -23,7 +23,11 @@ window.FRAnalytics = (() => {
       const u = new URL(location.href); u.searchParams.delete('me'); history.replaceState(null, '', u);
     }
   } catch { /* storage blocked: track as normal */ }
-  const enabled = /^G-[A-Z0-9]{6,}$/i.test(MEASUREMENT_ID) && location.hostname !== 'localhost' && !optedOut;
+  // The free link (?paywall=0: the owner and their friends) isn't counted, for as long as that tab stays open.
+  let freeLink = /[?&]paywall=0(&|$)/.test(location.search);
+  try { if (freeLink) sessionStorage.setItem('pushup-bird-freelink', '1'); else freeLink = sessionStorage.getItem('pushup-bird-freelink') === '1'; } catch { /* storage blocked */ }
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const enabled = /^G-[A-Z0-9]{6,}$/i.test(MEASUREMENT_ID) && !local && !optedOut && !freeLink;
   if (enabled) {
     const s = document.createElement('script');
     s.async = true; s.src = `https://www.googletagmanager.com/gtag/js?id=${MEASUREMENT_ID}`;
