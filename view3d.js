@@ -23,7 +23,7 @@ const PER_PX = 0.03;                     // world units flown per game pixel (at
 const pathX = (z) => Math.sin(z * Math.PI * 4 / LEN) * 1.5;
 // Where the camera flies: `back` behind and `side` to the right of the bird. The player's own picture fills the lower left of
 // the screen (drawCamWindow in script.js), so the whole view slides right by `shift` of the width.
-const VIEW = { port: { fov: 58, shift: 0.26, back: 10.5, side: 2.8 }, land: { fov: 46, shift: 0.23, back: 6.6, side: 3.7 } };
+const VIEW = { port: { fov: 58, shift: 0.29, back: 10.5, side: 2.8 }, land: { fov: 46, shift: 0.23, back: 6.6, side: 3.7 } };
 const SIDE = 3.7;                        // room the right-hand islands leave for the camera
 const HAZE = '#bfe0f2';
 
@@ -257,6 +257,29 @@ export async function create(W, H) {
     return kn;
   }
   const along = (kn, px) => { for (let i = 1; i < kn.length; i++) if (px <= kn[i][0]) { const a = kn[i - 1], b = kn[i]; return lerp(a[1], b[1], smooth(a[0], b[0], px)); } return kn[kn.length - 1][1]; };
+  // The player, cut out of the camera picture (takeCutout() in script.js), doing the reps on an island of their own that
+  // flies along in the lower left. `me` = { img, mask (canvases), v (counts up), cx, foot (where they touch the ground,
+  // 0..1 of the picture), tall (picture height in world units) }.
+  const meG = new T.Group(), meTex = () => { const t = new T.CanvasTexture(document.createElement('canvas')); t.generateMipmaps = false; t.minFilter = T.LinearFilter; return t; }; scene.add(meG);
+  const meU = { a: { value: meTex() }, m: { value: meTex() } }; let meV = -1;
+  { const l = new T.Mesh(island(0, 0, 0, 1.7, 2.8, 207, 40).g, landM); l.receiveShadow = true; meG.add(l); }
+  const meShade = new T.Mesh(new T.PlaneGeometry(2.5, 2.2), new T.MeshBasicMaterial({ map: cutTex(128, 128, (g) => { const f = g.createRadialGradient(64, 64, 6, 64, 64, 62); f.addColorStop(0, 'rgba(8,24,8,.75)'); f.addColorStop(1, 'rgba(8,24,8,0)'); g.fillStyle = f; g.fillRect(0, 0, 128, 128); }), color: '#081808', transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  meShade.rotation.x = -Math.PI / 2; meShade.position.set(0, 0.12, 0.1); meShade.renderOrder = 20; meG.add(meShade);
+  const meMan = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: meU, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: 'uniform sampler2D a,m; varying vec2 u; void main(){ float k=smoothstep(.26,.52,texture2D(m,u).a)*min(1.,min(min(u.x,1.-u.x),1.-u.y)*60.); if(k<.01) discard; vec3 c=texture2D(a,u).rgb*1.08; float l=dot(c,vec3(.3,.59,.11)); gl_FragColor=vec4(mix(vec3(l),c,1.12),k); }' }));
+  meMan.renderOrder = 21; meMan.frustumCulled = false; meG.add(meMan);
+  { // tufts over the hands and feet, where a cut-out is always ragged
+    const r = rng(77), n = 180, m = grassM.clone(), g = new T.InstancedMesh(blade, m, n), Q = new T.Quaternion(), U = new V(0, 1, 0), C = new T.Color(); m.onBeforeCompile = grassM.onBeforeCompile; m.transparent = true; m.depthTest = false;
+    for (let i = 0; i < n; i++) { Q.setFromAxisAngle(U, r() * 6.28); g.setMatrixAt(i, new T.Matrix4().compose(new V((i % 2 ? 0.86 : -0.86) + (r() - 0.5) * 0.36, -0.02, 0.98 + r() * 0.3), Q, new V(0.17, 0.09 + r() * 0.1, 0.17))); g.setColorAt(i, C.setHSL(0.25 + r() * 0.05, 0.7, 0.1 + r() * 0.07)); }
+    g.renderOrder = 22; g.frustumCulled = false; meG.add(g);
+  }
+  function placeMe(me, now) {
+    meG.visible = !!me; if (!me) return;
+    if (me.img && me.v !== meV) { meV = me.v; for (const [u, c] of [[meU.a, me.img], [meU.m, me.mask]]) { const t = u.value; if (t.image !== c || t.w0 !== c.width || t.h0 !== c.height) { t.dispose(); t.image = c; t.w0 = c.width; t.h0 = c.height; } t.needsUpdate = true; } }
+    cam.updateMatrixWorld(); const d = new V(-0.383, -0.656, 0.5).unproject(cam).sub(cam.position).normalize(); meG.position.copy(cam.position).addScaledVector(d, 6.3); meG.position.y += Math.sin(now * 1.3) * 0.04;
+    meG.rotation.y = Math.atan2(cam.position.x - meG.position.x, cam.position.z - meG.position.z);
+    const h = me.tall, w = h * (me.img ? me.img.width / me.img.height : 0.5); meMan.scale.set(w, h, 1); meMan.position.set((0.5 - me.cx) * w, h * (me.foot - 0.5) - 0.12, 1.05);
+  }
   const faceT = canvasTex(128, 128, (g) => { g.fillStyle = '#1b2030'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#f4f6fb'; g.fillRect(9, 9, 110, 110); g.fillStyle = '#d5dcea'; g.fillRect(100, 9, 19, 110); g.fillRect(9, 100, 110, 19); g.strokeStyle = '#d3203a'; g.lineWidth = 13; g.lineCap = 'round'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(60 + 32 * s, 38); g.lineTo(60 + 12 * s, 50); g.stroke(); } g.fillStyle = '#1b2030'; g.fillRect(34, 54, 13, 20); g.fillRect(73, 54, 13, 20); g.beginPath(); g.arc(60, 98, 17, Math.PI * 1.1, Math.PI * 1.9); g.lineWidth = 8; g.strokeStyle = '#1b2030'; g.stroke(); });
   const boxG = new T.BoxGeometry(1, 1, 1), boxM = new T.MeshStandardMaterial({ map: faceT, roughness: 0.6, emissive: '#ff2a2a', emissiveIntensity: 0 }), hoopG = new T.TorusGeometry(1, 0.13, 12, 44), hoopM = new T.MeshStandardMaterial({ color: '#ffc21a', metalness: 0.75, roughness: 0.2, emissive: '#c88400', emissiveIntensity: 0.55 });
   const things = Array.from({ length: 4 }, () => { const b = new T.Mesh(boxG, boxM), h = new T.Mesh(hoopG, hoopM); b.castShadow = h.castShadow = true; scene.add(b, h); return { b, h }; });
@@ -307,12 +330,13 @@ export async function create(W, H) {
         if (e.kind === 'box') { o.b.visible = true; o.b.position.set(pathX(zc), yy(e.y), zc); o.b.scale.setScalar(sz * 1.15 * grow + 0.001); o.b.rotation.set(Math.sin(e.t * 3) * 0.1, Math.sin(e.t * 2.2) * 0.25, 0); }
         else { const since = e.got === undefined ? 0 : e.t - e.got, a = 1 - since * 2.6; if (a <= 0) return; o.h.visible = true; o.h.position.set(pathX(zc), yy(e.y), zc); o.h.scale.setScalar(sz * 1.2 * grow * (1 + (1 - a) * 0.9) + 0.001); o.h.scale.z = sz * 1.2 * a; o.h.rotation.set(0, Math.sin(e.t * 2.4) * 0.3, 0); }
       });
+      placeMe(s.me, s.now);
       boxM.emissiveIntensity = 0.18 + 0.18 * Math.sin(s.now * 9);
       R.render(scene, cam);
       v.set(X, y, z).project(cam); return { x: (v.x * 0.5 + 0.5) * s.W, y: (0.5 - v.y * 0.5) * s.H, dir };   // where the bird is on screen
     },
   };
   api.setQuality(0);
-  api.render({ W, H, unit: Math.min(W, H) / 720, now: 0, dist: 0, x: W * 0.32, y: H / 2, vy: 0, state: 'ready', pipes: [{ x: W * 0.6, w: 79, top: H * 0.3, bottom: H * 0.6 }], extras: [{ kind: 'box', x: W * 0.7, y: H / 2, s: 90, t: 0 }], look: 'classic', heat: 0, ghostY: null, ground: H * 0.925, stage: 0 });   // compiles every shader before play starts
+  api.render({ W, H, unit: Math.min(W, H) / 720, now: 0, dist: 0, x: W * 0.32, y: H / 2, vy: 0, state: 'ready', pipes: [{ x: W * 0.6, w: 79, top: H * 0.3, bottom: H * 0.6 }], extras: [{ kind: 'box', x: W * 0.7, y: H / 2, s: 90, t: 0 }], look: 'classic', heat: 0, me: { v: -1, cx: 0.5, foot: 0.9, tall: 3 }, ghostY: null, ground: H * 0.925, stage: 0 });   // compiles every shader before play starts
   return api;
 }

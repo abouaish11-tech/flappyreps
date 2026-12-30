@@ -110,6 +110,11 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   Camera: beside the bird, to its right (`VIEW` in `view3d.js`; `shift` slides the picture right so the bird and gaps clear the camera window), not straight behind. The user's first squat run (Dec 29) couldn't tell up from
   down: the bird covered the pipes and far gaps shrank to mid-screen. They picked the angled camera of three mock-ups; the next
   gap glows amber/green and a light trail runs from the bird through the gaps ahead (`planTrail()` in `view3d.js`: flat = level, bends clear of boxes, ignores hoops), and `drawHeightBar()` on the right edge shows you (dot) against the next gap (zone); both replaced the arrows on Dec 29 (the user wanted both). In 3D the thermometer sits on the left. Gaps are 30% taller in 3D only (`GAP_3D`, all modes, the user's ask 2026-12-30: too small on a phone); at the top/bottom half of the extra goes outwards so reps stay real. Right-hand islands keep clear of it.
+  **Player on an island** (2026-12-30, the user picked it from two clip mock-ups; upright screens only, laptops keep the window/split clip):
+  in 3D the tracker also returns a person mask (`enableSegmentation`, ~+40% tracker time), `takeCutout()` copies picture + mask (joints
+  drawn into the mask, it loses the back at the bottom of a push-up) and `placeMe()` in `view3d.js` shows the cut-out on a floating island lower left,
+  so it's in the clips too. `cut` holds the state: `cut.fits` = head and shoulders inside the picture, decided before the run; if not (or
+  slower than `CUT_SLOW_MS`, or nobody seen for 1.5 s) the camera window shows instead, with a STEP BACK hint while calibrating. `?cut=0` turns it off, `?cut=1` keeps it on however slow; `?debug=1` shows which one is on and the tracker time.
   Bench: `view3d.js` (Chrome, real tracker with `CAM=` a video), `view3d_webkit.js` (Safari's engine, records a clip).
 - The loop's `dt` is clamped at 0: a first frame stamped before the script ran made `flapT` negative and froze the page on load (fixed 2026-12-29).
 - `window.__pushupBird._debug` has `render`, `step(dt)`, `setState`, `addPipe`

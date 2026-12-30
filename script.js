@@ -355,7 +355,7 @@
     pose.setOptions({
       modelComplexity: Number(new URLSearchParams(location.search).get('model') ?? 0) || 0, // ?model=1 = more accurate, slower
       smoothLandmarks: true,
-      enableSegmentation: false,
+      enableSegmentation: (cut.on = cutWanted()),
       selfieMode: true,
       minDetectionConfidence: 0.5,
       minTrackingConfidence: 0.5,
@@ -372,14 +372,71 @@
     pumping = true;
     // Feed frames sequentially; pose.send resolves when the frame is processed.
     if (video.readyState >= 2 && video.srcObject) {
+      tuneCutout();
+      const t0 = performance.now();
       try { await pose.send({ image: video }); } catch (e) { /* keep going */ }
+      cut.ms += (performance.now() - t0 - cut.ms) * (++cut.n < 30 ? 1 : 0.06);
     }
     requestAnimationFrame(pump);
+  }
+
+  // ---------- The player cut out of the room (3D look, upright screens) ----------
+  // The tracker also returns a mask of the person; view3d.js puts the cut-out on an island in the world. Costs the tracker
+  // ~40% more time a frame, so it's only on when it's shown, and a phone that can't keep up goes back to the camera window.
+  const cut = { on: false, off: /[?&]cut=0/.test(location.search), ms: 0, n: 0, v: 0, at: 0, img: null, mask: null, cx: 0.5, foot: 0.95, tall: 3.25, top: null, bw: 0, t: 0, fit: 0, fits: false };
+  const CUT_SLOW_MS = 60;
+  const cutWanted = () => v3.want && !v3.failed && !cut.off && !duel.on && H > W;
+  function tuneCutout() {
+    if (state === 'playing' || state === 'countdown') return;   // switching restarts the tracker
+    if (cut.on && cut.n > 60 && cut.ms > CUT_SLOW_MS && !/[?&]cut=1/.test(location.search)) cut.off = true;
+    const want = cutWanted();
+    if (want === cut.on) return;
+    cut.on = want; cut.n = 0; cut.at = 0; cut.top = null;
+    pose.setOptions({ enableSegmentation: want });
+  }
+  // The island only works when head and shoulders are inside the camera picture: cut off by its edge they'd have straight sides.
+  // Decided while getting ready (cut.fit = share of the last seconds that was fine) and kept for the whole run.
+  const cutLive = () => cut.on && cut.fits && cut.v > 0 && performance.now() - cut.at < 1500;   // nobody in view: the camera window helps them back in
+  function takeCutout(res, lm) {
+    const src = res.image, m = res.segmentationMask;
+    if (!src || !m || !lm) return;
+    if (!cut.img) { cut.img = document.createElement('canvas'); cut.mask = document.createElement('canvas'); }
+    const k = Math.min(1, 800 / Math.max(src.width, src.height)), w = Math.round(src.width * k), h = Math.round(src.height * k), mw = w >> 1, mh = h >> 1;
+    if (cut.img.width !== w || cut.img.height !== h) { cut.img.width = w; cut.img.height = h; cut.mask.width = mw; cut.mask.height = mh; }
+    cut.img.getContext('2d').drawImage(src, 0, 0, w, h);
+    const g = cut.mask.getContext('2d'); g.clearRect(0, 0, mw, mh); g.drawImage(m, 0, 0, mw, mh);
+    const see = (i) => lm[i] && (lm[i].visibility ?? 1) > 0.5, X = (i) => lm[i].x * mw, Y = (i) => lm[i].y * mh;
+    // At the bottom of a push-up the mask loses the back and arms: fill in along the tracked joints, inside the body.
+    if (see(11) && see(12)) {
+      const sw = Math.hypot(X(11) - X(12), Y(11) - Y(12));
+      g.strokeStyle = g.fillStyle = '#f00'; g.lineCap = g.lineJoin = 'round';
+      const line = (ids, wd) => { g.lineWidth = sw * wd; g.beginPath(); ids.forEach((i, n) => (n ? g.lineTo(X(i), Y(i)) : g.moveTo(X(i), Y(i)))); g.stroke(); };
+      line([11, 12], 0.46);
+      for (const a of [[11, 13, 15], [12, 14, 16]]) if (see(a[1])) line(see(a[2]) ? a : a.slice(0, 2), 0.16);
+    }
+    // Size and footing: tall enough to be seen, standing on whatever touches the ground. Settles while calibrating, then barely moves.
+    const now = performance.now(), dt = Math.min(0.2, (now - cut.t) / 1000), inside = (i) => lm[i].x > -0.02 && lm[i].x < 1.02 && lm[i].y > 0.02 && lm[i].y < 1;
+    cut.fit += ((inside(0) && inside(11) && inside(12) ? 1 : 0) - cut.fit) * Math.min(1, dt / 1.5);
+    if (state !== 'playing' && state !== 'over') cut.fits = cut.fit > (cut.fits ? 0.6 : 0.8);
+    const rate = state === 'playing' ? 0.15 : 2.5, ease = Math.min(1, dt * rate); cut.t = now;
+    const low = [15, 16, 19, 20, 27, 28, 29, 30, 31, 32].filter(see).map((i) => lm[i].y), foot = low.length ? Math.min(1, Math.max(0.55, Math.max(...low))) : 1;
+    const xs = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26].filter(see).map((i) => Math.min(1, Math.max(0, lm[i].x)));
+    if (see(0) && xs.length > 2) {
+      const neck = see(11) && see(12) ? Math.max(0.03, (lm[11].y + lm[12].y) / 2 - lm[0].y) : 0.08, top = Math.max(0, lm[0].y - neck * 0.9), bw = Math.min(1, (Math.max(...xs) - Math.min(...xs)) * 1.25), mid = (Math.max(...xs) + Math.min(...xs)) / 2;
+      if (cut.top === null) { cut.top = top; cut.bw = bw; cut.foot = foot; cut.cx = mid; }
+      const drift = state === 'playing' ? 0 : dt * 0.02;   // remember the tallest and widest they've been
+      cut.top = Math.min(cut.top + drift, top); cut.bw = Math.max(cut.bw - drift, bw);
+      cut.foot += (foot - cut.foot) * ease; cut.cx += (mid - cut.cx) * ease * 0.5;
+      const tall = Math.min(3.05 / Math.max(0.3, cut.foot - cut.top), 1.95 / Math.max(0.2, cut.bw * w / h));
+      cut.tall += (Math.min(6, Math.max(2.6, tall)) - cut.tall) * ease;
+    }
+    cut.v++; cut.at = now;
   }
 
   function onPose(res) {
     diag.poses++;
     const lm = res.poseLandmarks;
+    if (cut.on) takeCutout(res, lm);
     if (!lm) { diag.vis = 'no body'; return; }
     const v = (i) => (lm[i] ? (lm[i].visibility ?? 1) : 0);
     diag.vis = `sh ${v(11).toFixed(1)}/${v(12).toFixed(1)} hip ${v(23).toFixed(1)}/${v(24).toFixed(1)}`;
@@ -2197,7 +2254,12 @@
       ctx.save(); ctx.globalAlpha = see;
       if (daily.on) text(`DAILY ${todayLabel()}${ghost ? ' · BEST ' + ghost.score : ''}`, W / 2, H * 0.12 + 44 * unit, 9 * unit, { fill: '#4fc3f7' });
       if (!MODES[mode].hold) {
-        if (run.reps > 0) text(`${run.reps} REPS`, W / 2, H * 0.12 + (daily.on ? 66 : 48) * unit, 10 * unit);
+        if (run.reps > 0 && v3.clean) {
+          const s = `${run.reps} REP${run.reps === 1 ? '' : 'S'}`, y = H * 0.12 + (daily.on ? 106 : 82) * unit;
+          ctx.font = SANS(800, 32 * unit); const w = ctx.measureText(s).width + 48 * unit;
+          rrect(W / 2 - w / 2, y - 29 * unit, w, 58 * unit, 29 * unit); ctx.fillStyle = '#ffd21f'; ctx.fill();
+          ctx.fillStyle = '#1b2030'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, W / 2, y + unit);
+        } else if (run.reps > 0) text(`${run.reps} REPS`, W / 2, H * 0.12 + (daily.on ? 66 : 48) * unit, 10 * unit);
       }
       ctx.restore();
       if (!MODES[mode].hold) drawThermo();
@@ -2212,7 +2274,8 @@
         const [head, step] = calibText();
         text(head, W / 2, H * 0.255, 16 * unit, { fill: '#7ec850' });
         text(step, W / 2, H * 0.3, small);
-        if (stateTimer > 20000) text('PHONE ~1 M AWAY, HEAD + SHOULDERS IN VIEW', W / 2, H * 0.345, 9 * unit, { fill: '#f6c948' });
+        if (cut.on && cut.v > 20 && cut.fit < 0.6) text('STEP BACK TO BE IN THE 3D WORLD', W / 2, H * 0.345, 11 * unit, { fill: '#f6c948' });
+        else if (stateTimer > 20000) text('PHONE ~1 M AWAY, HEAD + SHOULDERS IN VIEW', W / 2, H * 0.345, 9 * unit, { fill: '#f6c948' });
       } else text(posed ? 'HOLD STILL…' : MODES[mode].ready, W / 2, H * 0.26, small);
       text(daily.on ? `TODAY'S BEST ${fmtScore(mode, dailyBest())}` : 'BEST ' + fmtScore(mode, best), W / 2, H * (needRep ? 0.39 : 0.31), small);
       return;
@@ -2667,7 +2730,7 @@
   const v3 = { want: V3_AVAILABLE && (localStorage.getItem(VIEW_KEY) === '3d'), api: null, loading: null, failed: false, clean: false, ms: 0, n: 0, was: 0, fixed: false, at: { x: 0, y: 0 } };
   function load3D() {
     if (v3.api || v3.loading || v3.failed) return;
-    v3.loading = import('./view3d.js?v=20261230a').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
+    v3.loading = import('./view3d.js?v=20261230d').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
         // Phones may take the graphics memory back (app in the background): 2D carries on until 3D is rebuilt.
         api.canvas.addEventListener('webglcontextlost', () => { if (v3.api === api) { v3.api = null; setTimeout(() => { if (v3.want) load3D(); }, 800); } }, { once: true });
         if (/[?&]q3=\d/.test(location.search)) { api.setQuality(+location.search.match(/q3=(\d)/)[1]); v3.fixed = true; } })
@@ -2700,21 +2763,21 @@
   }
   function renderScene3D() {
     const cv = v3.api.canvas;
-    if (!clipPass) v3.at = v3.api.render({ W, H, unit, now: performance.now() / 1000, dist: groundX, x: bird.x, y: bird.y, vy: bird.vy, state, stage: stateTimer / 1000, pipes, extras, look: skinId, heat: state === 'playing' ? run.oh || 0 : 0, ghostY: ghostHeight(), ground: groundTop() });
+    if (!clipPass) v3.at = v3.api.render({ W, H, unit, now: performance.now() / 1000, dist: groundX, x: bird.x, y: bird.y, vy: bird.vy, state, stage: stateTimer / 1000, pipes, extras, look: skinId, heat: state === 'playing' ? run.oh || 0 : 0, ghostY: ghostHeight(), ground: groundTop(), me: cutLive() ? cut : null });
     ctx.save();
     if (fx.shake > 0) { const m = 16 * unit * fx.shake * fx.shake; ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m); }
     ctx.imageSmoothingEnabled = true;
-    // A laptop's clip: the player across the full width at the bottom, a cut of the picture around the bird above.
+    // A laptop's clip: the player across the full width at the bottom, a span of the picture around the bird above.
     const me = clipPass ? camPicture() : null, wh = me ? H - Math.round(W * me.vh / me.vw) : H;
-    const cut = clipPass ? cv.height * W / wh : cv.width, x0 = Math.min(cv.width - cut, Math.max(0, v3.at.x / canvas.width * cv.width - cut * 0.3));
-    ctx.drawImage(cv, x0, 0, cut, cv.height, 0, 0, W, wh);
+    const span = clipPass ? cv.height * W / wh : cv.width, x0 = Math.min(cv.width - span, Math.max(0, v3.at.x / canvas.width * cv.width - span * 0.3));
+    ctx.drawImage(cv, x0, 0, span, cv.height, 0, 0, W, wh);
     ctx.restore();
     drawOverheatHaze();
     if (state === 'over') { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(0, 0, W, H); }
     drawCamWindow();
     drawHeightBar();
     // Sparks and "+1"s belong to the bird, which sits elsewhere on screen in this view.
-    const full = canvas.width, ax = clipPass ? (v3.at.x / full * cv.width - x0) / cut * W : v3.at.x, ay = v3.at.y / canvas.height * wh;
+    const full = canvas.width, ax = clipPass ? (v3.at.x / full * cv.width - x0) / span * W : v3.at.x, ay = v3.at.y / canvas.height * wh;
     drawFx(ax - bird.x, ay - bird.y);
     drawHUD();
     if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${0.7 * fx.flash})`; ctx.fillRect(0, 0, W, H); }
@@ -2748,7 +2811,7 @@
   // The player, big in the lower left (so they are seen in shared clips), in the camera's own shape.
   function drawCamWindow() {
     const me = camPicture();
-    if (!me) return;
+    if (!me || (cutLive() && !clipPass)) return;   // they're in the world instead
     const { src, vw, vh } = me;
     if (clipPass) {                          // laptop clip: see renderScene3D()
       const h = Math.round(W * vh / vw);
@@ -2788,6 +2851,7 @@
     diag.frames++;
     if (now - diag.t0 >= 1000) { diag.fps = diag.frames; diag.pps = diag.poses; diag.frames = diag.poses = 0; diag.t0 = now; }
     const lines = [
+      `cut ${cut.off ? 'off' : cut.on ? (cutLive() ? 'island' : 'window') : '-'}  ${Math.round(cut.ms)} ms  fit ${cut.fit.toFixed(1)}`,
       `draw ${diag.fps}/s  pose ${diag.pps}/s`,
       `cam ${video.videoWidth}x${video.videoHeight}  game ${W}x${H}`,
       `resize ${diag.resizes}  flips ${diag.flips}`,
@@ -3247,7 +3311,7 @@
   document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
   document.getElementById('views').hidden = !V3_AVAILABLE;
   setView(v3.want ? '3d' : '2d');
-  window.__pushupBird = { get view3d() { return { want: v3.want, ready: !!v3.api, failed: v3.failed, shown: v3.clean, quality: v3.api && v3.api.quality, info: v3.api && v3.api.info.render, lose: () => v3.api.canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext() }; }, setView,
+  window.__pushupBird = { get view3d() { return { want: v3.want, ready: !!v3.api, failed: v3.failed, shown: v3.clean, cut: { on: cut.on, off: cut.off, fits: cut.fits, live: cutLive(), ms: Math.round(cut.ms), n: cut.n, masks: cut.v }, quality: v3.api && v3.api.quality, info: v3.api && v3.api.info.render, lose: () => v3.api.canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext() }; }, setView,
     get state() { return state; }, get score() { return score; }, get mode() { return mode; }, setMode, get runs() { return runs; }, get pose() { return pose; }, get pipes() { return pipes; }, get extras() { return extras; }, tracking, bird, fx, onPoint, onHit, get lastClip() { return lastClip; }, get recMime() { return recMime; }, calib, sizeUse, run, daily, duel, SKINS, buildFrames, forceSkin: (id) => { skinId = id; FR = buildFrames(id); }, get ghost() { return ghost; }, setSkin, get skin() { return skinId; }, lifetimeReps,
     // Debug helpers: step the simulation and draw a frame without the rAF loop (used for headless checks).
     _debug: { render, step: (dt) => { update(dt); render(); }, setState: (s) => { state = s; stateTimer = 0; },
