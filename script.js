@@ -2659,7 +2659,7 @@
   const v3 = { want: V3_AVAILABLE && (localStorage.getItem(VIEW_KEY) === '3d'), api: null, loading: null, failed: false, clean: false, ms: 0, n: 0, was: 0, fixed: false, at: { x: 0, y: 0 } };
   function load3D() {
     if (v3.api || v3.loading || v3.failed) return;
-    v3.loading = import('./view3d.js?v=20261229c').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
+    v3.loading = import('./view3d.js?v=20261230a').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
         // Phones may take the graphics memory back (app in the background): 2D carries on until 3D is rebuilt.
         api.canvas.addEventListener('webglcontextlost', () => { if (v3.api === api) { v3.api = null; setTimeout(() => { if (v3.want) load3D(); }, 800); } }, { once: true });
         if (/[?&]q3=\d/.test(location.search)) { api.setQuality(+location.search.match(/q3=(\d)/)[1]); v3.fixed = true; } })
@@ -2696,16 +2696,17 @@
     ctx.save();
     if (fx.shake > 0) { const m = 16 * unit * fx.shake * fx.shake; ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m); }
     ctx.imageSmoothingEnabled = true;
-    // A laptop's clip is a 9:16 cut of the picture, placed so the bird sits where it does on a phone.
-    const cut = clipPass ? cv.height * W / H : cv.width, x0 = Math.min(cv.width - cut, Math.max(0, v3.at.x / canvas.width * cv.width - cut * 0.22));
-    ctx.drawImage(cv, x0, 0, cut, cv.height, 0, 0, W, H);
+    // A laptop's clip: the player across the full width at the bottom, a cut of the picture around the bird above.
+    const me = clipPass ? camPicture() : null, wh = me ? H - Math.round(W * me.vh / me.vw) : H;
+    const cut = clipPass ? cv.height * W / wh : cv.width, x0 = Math.min(cv.width - cut, Math.max(0, v3.at.x / canvas.width * cv.width - cut * 0.3));
+    ctx.drawImage(cv, x0, 0, cut, cv.height, 0, 0, W, wh);
     ctx.restore();
     drawOverheatHaze();
     if (state === 'over') { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(0, 0, W, H); }
     drawCamWindow();
     drawHeightBar();
     // Sparks and "+1"s belong to the bird, which sits elsewhere on screen in this view.
-    const full = canvas.width, ax = clipPass ? (v3.at.x / full * cv.width - x0) / cut * W : v3.at.x, ay = v3.at.y / canvas.height * H;
+    const full = canvas.width, ax = clipPass ? (v3.at.x / full * cv.width - x0) / cut * W : v3.at.x, ay = v3.at.y / canvas.height * wh;
     drawFx(ax - bird.x, ay - bird.y);
     drawHUD();
     if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${0.7 * fx.flash})`; ctx.fillRect(0, 0, W, H); }
@@ -2732,12 +2733,22 @@
     ctx.fillStyle = '#ffd21f'; ctx.fill(); ctx.lineWidth = 3 * unit; ctx.stroke();
     ctx.restore();
   }
-  // The player, bottom right, in the camera's own shape.
-  function drawCamWindow() {
+  function camPicture() {
     const src = frameSource || (video.readyState >= 2 && video.videoWidth ? video : null);
-    if (!src) return;
-    const vw = frameSource ? src.width : src.videoWidth, vh = frameSource ? src.height : src.videoHeight;
-    const w = vw > vh ? Math.min(W * 0.42, H * 0.36) : W * 0.29, h = w * vh / vw, x = W - w - 22 * unit, y = H - h - 44 * unit, r = 22 * unit;
+    return src && { src, vw: frameSource ? src.width : src.videoWidth, vh: frameSource ? src.height : src.videoHeight };
+  }
+  // The player, big in the lower left (so they are seen in shared clips), in the camera's own shape.
+  function drawCamWindow() {
+    const me = camPicture();
+    if (!me) return;
+    const { src, vw, vh } = me;
+    if (clipPass) {                          // laptop clip: see renderScene3D()
+      const h = Math.round(W * vh / vw);
+      ctx.save(); ctx.translate(W, H - h); ctx.scale(-1, 1); ctx.drawImage(src, 0, 0, vw, vh, 0, 0, W, h); ctx.restore();
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, H - h - 3 * unit, W, 6 * unit);
+      return;
+    }
+    const w = W * 0.46, h = w * vh / vw, x = 22 * unit, y = H - h - 44 * unit, r = 22 * unit;
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 24 * unit; ctx.shadowOffsetY = 8 * unit;
     rrect(x - 3 * unit, y - 3 * unit, w + 6 * unit, h + 6 * unit, r + 3 * unit); ctx.fillStyle = '#ffffff'; ctx.fill();

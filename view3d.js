@@ -21,7 +21,10 @@ const CHUNK = 42, CHUNKS = 5, LEN = CHUNK * CHUNKS;
 const S = 7.2, Y0 = 0.9, MID = 4.25;     // the play area's height in world units, its floor, its middle
 const PER_PX = 0.03;                     // world units flown per game pixel (at unit 1)
 const pathX = (z) => Math.sin(z * Math.PI * 4 / LEN) * 1.5;
-const SIDE = 3.7;                        // how far to the right of the bird the camera flies
+// Where the camera flies: `back` behind and `side` to the right of the bird. The player's own picture fills the lower left of
+// the screen (drawCamWindow in script.js), so the whole view slides right by `shift` of the width.
+const VIEW = { port: { fov: 58, shift: 0.26, back: 10.5, side: 2.8 }, land: { fov: 46, shift: 0.23, back: 6.6, side: 3.7 } };
+const SIDE = 3.7;                        // room the right-hand islands leave for the camera
 const HAZE = '#bfe0f2';
 
 function canvasTex(w, h, draw, srgb = true) {
@@ -266,16 +269,16 @@ export async function create(W, H) {
     // s: { W, H, unit, now (s), dist (px scrolled), x, y, vy, tilt, state, pipes, extras, look, heat, ghostY, ground, stage }
     render(s) {
       const w = Math.round(s.W * QUAL[quality][0]), h = Math.round(s.H * QUAL[quality][0]), dt = clamp(s.now - last, 0, 0.05); last = s.now;
-      if (w !== cw || h !== ch) { cw = w; ch = h; R.setSize(w, h, false); cam.aspect = w / h; cam.fov = h > w ? 58 : 46; cam.updateProjectionMatrix(); }
+      if (w !== cw || h !== ch) { cw = w; ch = h; R.setSize(w, h, false); cam.aspect = w / h; const L = h > w ? VIEW.port : VIEW.land; cam.fov = L.fov; cam.setViewOffset(w, h, -L.shift * w, 0, w, h); }
       if (look !== s.look) { if (bird) { holder.remove(bird); bird.dispose(); } look = s.look; bird = makeBird(look, texS, texL); bird.scale.setScalar(0.6); bird.rotation.y = Math.PI; holder.add(bird); }
-      const k = PER_PX / s.unit, yy = (y) => Y0 + (s.ground - y) / s.H * S, z = -((s.dist * k) % LEN), X = pathX(z), y = yy(s.y), vy = -s.vy / s.H * S, port = h > w, back = 6.6;
+      const k = PER_PX / s.unit, yy = (y) => Y0 + (s.ground - y) / s.H * S, z = -((s.dist * k) % LEN), X = pathX(z), y = yy(s.y), vy = -s.vy / s.H * S, port = h > w, L = port ? VIEW.port : VIEW.land, back = L.back;
       const over = s.state === 'over' ? s.stage : 0;               // seconds since the crash: the bird tumbles out of the picture
       holder.position.set(X, y - over * over * 7, z); holder.rotation.set(clamp(vy * 0.07, -0.42, 0.4) + 0.1 - over * 2.5, 0, clamp((pathX(z - 2) - X) * -0.5, -0.3, 0.3) + over * 1.5); holder.visible = over < 1.6;
       phase += dt * (over ? 4 : vy > 0.4 ? 22 : 15); bird.flap(phase, vy < -2 ? 0.55 : 1); bird.heat(s.heat);
       if (s.ghostY !== null) { if (!ghost) { ghost = makeBird('diamond', texS, texL, true); ghost.scale.setScalar(0.56); ghost.rotation.y = Math.PI; ghostH.add(ghost); } ghostH.position.set(X + 0.9, yy(s.ghostY), z - 0.5); ghost.flap(phase * 0.8, 1); } ghostH.visible = s.ghostY !== null;
       // The camera flies beside the bird, on its right: from straight behind, the bird covered the pipes and far gaps all
       // shrank to the middle of the screen, so players couldn't tell up from down.
-      cam.position.set(lerp(X, pathX(z + back), 0.8) + SIDE, lerp(y, MID, 0.75) + 1.2, z + back); cam.lookAt(X + (port ? 0.4 : 1.2), lerp(y, MID, 0.85) - 0.3, z - 3);
+      cam.position.set(lerp(X, pathX(z + back), 0.8) + L.side, lerp(y, MID, 0.75) + 1.2, z + back); cam.lookAt(X + (port ? 0.4 : 1.2), lerp(y, MID, 0.85) - 0.3, z - 3);
       sun.target.position.set(X, 2, z - 10); sun.position.copy(sun.target.position).addScaledVector(sunDir, 45);
       // Chunk c covers z = -c*CHUNK .. -(c+1)*CHUNK, repeated every LEN.
       chunks.forEach((G, c) => { let b = -c * CHUNK; while (b - CHUNK > z + back + 2) b -= LEN; G.position.z = b; });
