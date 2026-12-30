@@ -31,17 +31,17 @@
   const MODES = {
     pushup: {
       label: 'PUSH-UPS', unit: 'push-up', points: [11, 12], source: 'shoulders', pipes: 'copper',
-      ready: 'GET IN PUSH-UP POSITION',
+      ready: ['GET IN', 'PUSH-UP POSITION'],
       hint: 'Phone on the floor, face the camera. Go down and the bird drops, push up and it rises.',
     },
     squat: {
       label: 'SQUATS', unit: 'squat', points: [23, 24], source: 'hips', pipes: 'green',
-      ready: 'STAND BACK, HIPS IN FRAME',
+      ready: ['STAND BACK,', 'HIPS IN FRAME'],
       hint: 'Stand back until your hips are in frame. Squat and the bird drops, stand and it rises.',
     },
     plank: {
       label: 'PLANK', unit: 's', points: [23, 24], source: 'hips', pipes: 'steel', hold: true,
-      ready: 'SIDE VIEW, HOLD THE PLANK',
+      ready: ['SIDE VIEW,', 'HOLD THE PLANK'],
       hint: 'Camera at your side, whole body in frame. The gaps lock to your hip height, so stay level. Score is seconds held.',
     },
   };
@@ -563,10 +563,10 @@
       if (calibReps() >= CALIB_REPS) { calib.done = true; learnSizeCue(); }
     }
   }
-  function calibText() {                 // [headline, instruction]
-    if (tracking.source !== MODES[mode].source) return ['MOVE BACK', mode === 'pushup' ? 'SHOW BOTH SHOULDERS' : 'SHOW YOUR HIPS'];
-    const word = mode === 'pushup' ? 'PUSH-UP' : 'SQUAT';
-    return [`CALIBRATE ${word} ${Math.min(CALIB_REPS, calibReps() + 1)}/${CALIB_REPS}`, calib.zone === 'low' ? 'NOW COME ALL THE WAY UP' : 'GO ALL THE WAY DOWN'];
+  function calibText() {                 // [what to do, the big word, small print, arrow: 1 down, -1 up, 0 none]
+    if (tracking.source !== MODES[mode].source) return [mode === 'pushup' ? 'SHOW BOTH SHOULDERS' : 'SHOW YOUR HIPS', 'MOVE BACK', '', 0];
+    const word = mode === 'pushup' ? 'PUSH-UP' : 'SQUAT', up = calib.zone === 'low';
+    return [calib.halves > 1 || (calib.halves && !up) ? `ONE MORE FULL ${word}` : `DO A FULL ${word}`, up ? 'GO UP' : 'GO DOWN', 'ALL THE WAY', up ? -1 : 1];
   }
   const calRange = () => (cal.lo === null ? 0 : cal.hi - cal.lo);
   function resetCal() { calib.zone = null; calib.halves = 0; calib.done = false; calib.samples = []; calib.range = 0; sizeUse.w = 0; cal.lo = cal.hi = null; cal.lastT = 0; cal.primaryRaw = null; cal.offset = 0; cal.prevSource = null; scale.lo = scale.hi = null; scale.last = null; reach.lo = reach.hi = null; calWin.length = 0; scaleWin.length = 0; for (const k in pairWidth) delete pairWidth[k]; euro.x = null; blN = null; }
@@ -2285,16 +2285,29 @@
     if (state === 'ready') {
       const posed = tracking.hasPose || keyboardY !== null;
       if (!posed) drawPoseGuide();
-      text(daily.on ? `DAILY · ${todayLabel()}` : 'FLAPPY REPS', W / 2, H * 0.18, (daily.on ? 26 : 34) * unit, { fill: daily.on ? '#4fc3f7' : '#f6c948' });
       const needRep = posed && keyboardY === null && !EXACT && !MODES[mode].hold && !calibrated();
-      if (needRep) {
-        const [head, step] = calibText();
-        text(head, W / 2, H * 0.255, 16 * unit, { fill: '#7ec850' });
-        text(step, W / 2, H * 0.3, small);
-        if (cut.on && cut.v > 20 && cut.fit < 0.6) text('STEP BACK TO BE IN THE 3D WORLD', W / 2, H * 0.345, 11 * unit, { fill: '#f6c948' });
-        else if (stateTimer > 20000) text('PHONE ~1 M AWAY, HEAD + SHOULDERS IN VIEW', W / 2, H * 0.345, 9 * unit, { fill: '#f6c948' });
-      } else text(posed ? 'HOLD STILL…' : MODES[mode].ready, W / 2, H * 0.26, small);
-      text(daily.on ? `TODAY'S BEST ${fmtScore(mode, dailyBest())}` : 'BEST ' + fmtScore(mode, best), W / 2, H * (needRep ? 0.39 : 0.31), small);
+      const bestLine = daily.on ? `TODAY'S BEST ${fmtScore(mode, dailyBest())}` : 'BEST ' + fmtScore(mode, best);
+      if (needRep) {                                       // big: it's read from the floor, a metre or more away
+        const [head, word, sub, dir] = calibText(), y0 = H * 0.15, col = dir > 0 ? '#ffae1f' : dir < 0 ? '#7ec850' : '#f6c948';
+        text(head, W / 2, y0, Math.min(38, 660 / head.length) * unit);
+        const px = Math.min(72, 640 / word.length) * unit, wy = y0 + 92 * unit;
+        text(word, W / 2, wy, px, { fill: col });
+        if (dir) {                                         // an arrow on each side, nudging the way to go
+          const ax = word.length * px / 2 + 42 * unit, a = 26 * unit, ay = wy + dir * 9 * unit * Math.sin(performance.now() / 160);
+          ctx.save(); ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 8 * unit; ctx.lineJoin = 'round';
+          for (const x of [W / 2 - ax, W / 2 + ax]) { ctx.beginPath(); ctx.moveTo(x - a, ay - dir * a * 0.8); ctx.lineTo(x + a, ay - dir * a * 0.8); ctx.lineTo(x, ay + dir * a); ctx.closePath(); ctx.stroke(); ctx.fill(); }
+          ctx.restore();
+        }
+        if (sub) text(sub, W / 2, y0 + 168 * unit, 30 * unit);
+        const back = cut.on && cut.v > 20 && cut.fit < 0.6, tip = back ? 'STEP BACK TO BE IN THE 3D WORLD' : stateTimer > 20000 ? 'PHONE ~1 M AWAY, HEAD + SHOULDERS IN VIEW' : '';
+        if (tip) text(tip, W / 2, y0 + 216 * unit, Math.min(20, 660 / tip.length) * unit, { fill: '#f6c948' });
+        text(bestLine, W / 2, y0 + 254 * unit, small);
+        return;
+      }
+      text(daily.on ? `DAILY · ${todayLabel()}` : 'FLAPPY REPS', W / 2, H * 0.18, (daily.on ? 26 : 34) * unit, { fill: daily.on ? '#4fc3f7' : '#f6c948' });
+      if (posed) text('HOLD STILL…', W / 2, H * 0.26, small);
+      else MODES[mode].ready.forEach((l, i) => text(l, W / 2, H * 0.18 + (66 + i * 50) * unit, 36 * unit));
+      text(bestLine, W / 2, posed ? H * 0.31 : H * 0.18 + 160 * unit, small);
       return;
     }
     if (state === 'countdown') {
@@ -2485,7 +2498,7 @@
       const posed = tracking.hasPose || keyboardY !== null;
       if (!posed) drawPoseGuide();
       const needRep = posed && keyboardY === null && !EXACT && !calibrated();
-      const mine = posed ? (needRep ? calibText().join(' · ') : 'You’re set ✓') : MODES[mode].ready;
+      const mine = posed ? (needRep ? calibText().slice(1, 3).join(' ').trim() : 'You’re set ✓') : MODES[mode].ready.join(' ');
       const lines = [
         [`Most reps in ${RACE_MS / 1000} seconds wins`, 800, 24 * k, '#ffffff'],
         ['Hit a pipe = 2s stun  ·  only deep reps count', 600, 14 * k, 'rgba(255,255,255,0.6)'],
@@ -2555,7 +2568,7 @@
       text(`ROUND ${duel.round + 1}`, W / 2, H * 0.17, 30 * unit, { fill: '#f6c948' });
       text(`FIRST TO ${DUEL_WIN}`, W / 2, H * 0.225, 10 * unit);
       const needRep = posed && keyboardY === null && !EXACT && !MODES[mode].hold && !calibrated();
-      const mine = posed ? (needRep ? calibText().join(' · ') : 'YOU ARE SET ✓') : MODES[mode].ready;
+      const mine = posed ? (needRep ? calibText().slice(1, 3).join(' ').trim() : 'YOU ARE SET ✓') : MODES[mode].ready.join(' ');
       text(mine, W / 2, H * 0.28, small);
       text(duel.oppReady ? `${duel.oppName} IS SET ✓` : `WAITING FOR ${duel.oppName}…`, W / 2, H * 0.325, 10 * unit, { fill: '#4fc3f7' });
       return;

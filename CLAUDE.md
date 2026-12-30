@@ -40,7 +40,8 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   reach the top and bottom zones, shown as bands, and the robust travel must be ≥ `CAL_READY_RANGE`, 0.05: at 0.07 the user's floor-level phone reps,
   whose robust range is ~0.057, almost never calibrated; someone holding still stays under it);
   there is no timeout for camera play. Tracked joints are drawn as dots in the ready state,
-  and the prompt says "MOVE BACK" while the tracker is on a fallback joint. After
+  and the prompt says "MOVE BACK" while the tracker is on a fallback joint.
+  The words are big since 2026-12-30 (the user's ask, read from the floor): "DO A FULL PUSH-UP" / GO DOWN or GO UP with arrows / "ONE MORE FULL PUSH-UP" (`calibText()`). After
   calibration the range relaxes much slower (`CAL_RELAX_LOCKED`). `resetCal()` (quit to
   menu) asks for the calibration reps again. Plank ignores the range and moves
   the bird `HOLD_GAIN` (2.0; 2.2 let tracking noise alone push a still player out of the gap) × the
