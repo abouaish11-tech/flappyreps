@@ -2287,8 +2287,8 @@
       if (!posed) drawPoseGuide();
       const needRep = posed && keyboardY === null && !EXACT && !MODES[mode].hold && !calibrated();
       const bestLine = daily.on ? `TODAY'S BEST ${fmtScore(mode, dailyBest())}` : 'BEST ' + fmtScore(mode, best);
-      if (needRep) {                                       // big: it's read from the floor, a metre or more away
-        const [head, word, sub, dir] = calibText(), y0 = H * 0.15, col = dir > 0 ? '#ffae1f' : dir < 0 ? '#7ec850' : '#f6c948';
+      if (needRep) {                                       // big and mid-screen: it's read from the floor, a metre or more away
+        const [head, word, sub, dir] = calibText(), y0 = H / 2 - 88 * unit, col = dir > 0 ? '#ffae1f' : dir < 0 ? '#7ec850' : '#f6c948';
         text(head, W / 2, y0, Math.min(38, 660 / head.length) * unit);
         const px = Math.min(72, 640 / word.length) * unit, wy = y0 + 92 * unit;
         text(word, W / 2, wy, px, { fill: col });
@@ -2306,8 +2306,8 @@
       }
       text(daily.on ? `DAILY · ${todayLabel()}` : 'FLAPPY REPS', W / 2, H * 0.18, (daily.on ? 26 : 34) * unit, { fill: daily.on ? '#4fc3f7' : '#f6c948' });
       if (posed) text('HOLD STILL…', W / 2, H * 0.26, small);
-      else MODES[mode].ready.forEach((l, i) => text(l, W / 2, H * 0.18 + (66 + i * 50) * unit, 36 * unit));
-      text(bestLine, W / 2, posed ? H * 0.31 : H * 0.18 + 160 * unit, small);
+      else MODES[mode].ready.forEach((l, i) => text(l, W / 2, H / 2 + (i * 54 - 27) * unit, 40 * unit));
+      text(bestLine, W / 2, posed ? H * 0.31 : H * 0.18 + 52 * unit, small);
       return;
     }
     if (state === 'countdown') {
