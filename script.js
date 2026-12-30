@@ -1315,7 +1315,9 @@
     resetExtras();
     ghostRec = null; ghostShowY = null;
   }
+  let pwNagged = false;                  // the paywall already came up after a free game
   function toCountdown() {
+    pwNagged = false;
     state = 'countdown'; stateTimer = 0; resetRun(); holdSamples = [];
     if (duel.on) { if (raceOn()) startRecording(); return; } // duels are free and aren't solo runs; races are filmed
     const seed = daily.on ? dailySeed() : (Math.random() * 4294967296) >>> 0;
@@ -1463,8 +1465,11 @@
         const ready = keyboardY !== null || EXACT || hold || calibrated();
         if (ready && stateTimer > 900 && !view3dLoading()) {
           if (duel.on) duelSetReady(true); // in a duel the host starts the round once both are set
-          else if (window.Paywall && !Paywall.canPlay(mode)) { Paywall.show(); stateTimer = 0; }
-          else toCountdown();
+          else if (window.Paywall && !Paywall.canPlay(mode)) {
+            stateTimer = 0;
+            if (pwNagged) quitToMenu();     // they closed the paywall: back to the menu, not the same paywall again
+            else { pwNagged = true; Paywall.show(); }
+          } else toCountdown();
         } else if (duel.on) duelSetReady(false);
       } else { stateTimer = 0; if (duel.on) duelSetReady(false); }
       return;
@@ -3181,6 +3186,7 @@
 
   // Leave the intro for the ready screen and turn the camera on (solo Play, or joining a duel).
   async function enterGame() {
+    pwNagged = false;
     intro.hidden = true;
     document.body.classList.remove('in-intro');
     attract = false;

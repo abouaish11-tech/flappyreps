@@ -205,6 +205,12 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   the menu, and the site copy/JSON-LD/llms.txt say it is a paid game, no free offer). Other options: `'runs'`
   (`freeRuns` per day, counted in `pushup-bird-starts`; was 1 free run a day until 2026-12-19) or `'modes'`
   (`freeModes` free, others tagged PRO). Duels stay free (no paywall check).
+  **Paywall A/B test "ab1" (live 2026-12-30, the user's ask):** `PAYWALL.ab`; each browser gets a random 50/50 group kept in
+  `pushup-bird-ab1`: a = paywall on the first Play (`gate`), b = `freeRuns` (1) a day first (`gate()` returns 'runs'). Buyers,
+  `?paywall=0/1` and `?ab=a|b` (preview) aren't counted. Events `ab1_<a|b>_<visit|try|play|paywall|buy|paid>`, one per page load;
+  the dashboard's Website tab compares people per step (`ab_test()` in its `site_ga4.py`) and calls it at 250 visitors on
+  "pressed a buy button per visitor". Don't change prices or the paywall while it runs. To end it: `ab.on = false` and put the winner
+  in `gate`. After a free game, closing the paywall goes back to the menu (`pwNagged`). Bench: `abtest.js [chrome|webkit]`.
   `script.js` calls `Paywall.canPlay(mode)` from the intro Play button and the
   ready→countdown transition, `Paywall.noteStart()` in `toCountdown()`, and
   `Paywall.isProMode()` for the tags. Polar doesn't put the key in the redirect URL

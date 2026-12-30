@@ -35,6 +35,10 @@ window.Paywall = (() => {
     freeModes: ['pushup'],                // always free, when gate is 'modes'
     revalidateDays: 0,                    // re-check with Polar on every page load
     graceDays: 2,                         // keep working offline this long after the last good check
+    // A/B test "ab1" (since 2026-12-30): half the browsers, picked at random and remembered, get freeRuns a day
+    // before the paywall (group b), the rest meet it on the first Play (group a = `gate`). To end it, set on: false
+    // and put the winner in `gate`. ?ab=a / ?ab=b previews a group for one visit without counting it.
+    ab: { on: true, key: 'pushup-bird-ab1' },
   };
 
   const LS_KEY = 'pushup-bird-license';
@@ -51,6 +55,26 @@ window.Paywall = (() => {
   const today = () => new Date().toISOString().slice(0, 10);
   const starts = () => { const s = load(STARTS_KEY, { date: today(), count: 0 }); return s.date === today() ? s : { date: today(), count: 0 }; };
 
+  // ---------- A/B test ----------
+  // group: 'a' | 'b', or null when this visit isn't part of the test (test off, gate forced by URL, storage blocked).
+  const abForced = /^[ab]$/.test(qs.get('ab') || '') ? qs.get('ab') : null;
+  const group = (() => {
+    if (abForced) return abForced;
+    if (!PAYWALL.ab.on || !PAYWALL.enabled || forced !== null) return null;
+    try {
+      let g = localStorage.getItem(PAYWALL.ab.key);
+      if (g !== 'a' && g !== 'b') { g = Math.random() < 0.5 ? 'a' : 'b'; localStorage.setItem(PAYWALL.ab.key, g); }
+      return localStorage.getItem(PAYWALL.ab.key) === g ? g : null;
+    } catch { return null; }
+  })();
+  const gate = () => (group === 'b' ? 'runs' : PAYWALL.gate);
+  const abSent = {};                      // each step is counted once per page load
+  function abTrack(step) {
+    if (!group || abForced || abSent[step]) return;
+    abSent[step] = true;
+    try { if (window.FRAnalytics) FRAnalytics.ab(group, step); } catch { /* never block the game */ }
+  }
+
   // ---------- entitlement ----------
   function unlocked() {
     if (!lic || !lic.key || lic.status !== 'active') return false;
@@ -62,12 +86,17 @@ window.Paywall = (() => {
   }
   function canPlay(mode) {
     if (!enabled() || unlocked()) return true;
-    if (PAYWALL.gate === 'modes') return PAYWALL.freeModes.includes(mode);
-    if (PAYWALL.gate === 'runs') return starts().count < PAYWALL.freeRuns;
+    abTrack('try');
+    if (gate() === 'modes') return PAYWALL.freeModes.includes(mode);
+    if (gate() === 'runs') return starts().count < PAYWALL.freeRuns;
     return false;
   }
-  function isProMode(mode) { return enabled() && !unlocked() && PAYWALL.gate === 'modes' && !PAYWALL.freeModes.includes(mode); }
-  function noteStart() { if (!enabled()) return; const s = starts(); s.count += 1; save(STARTS_KEY, s); }
+  function isProMode(mode) { return enabled() && !unlocked() && gate() === 'modes' && !PAYWALL.freeModes.includes(mode); }
+  function noteStart() {
+    if (!enabled()) return;
+    if (!unlocked()) abTrack('play');
+    const s = starts(); s.count += 1; try { save(STARTS_KEY, s); } catch { /* storage full or blocked */ }
+  }
   function runsLeft() { return Math.max(0, PAYWALL.freeRuns - starts().count); }
 
   // ---------- license API (Polar's public customer-portal endpoints, safe to call from the browser) ----------
@@ -128,6 +157,7 @@ window.Paywall = (() => {
   function openCheckout(productId) {
     if (!PAYWALL.checkoutUrl) { setMsg('Checkout is not configured yet.'); return; }
     try { if (window.FRAnalytics) FRAnalytics.checkoutOpen(); } catch { /* never block the checkout */ }
+    abTrack('buy');
     window.open(PAYWALL.checkoutUrl + (productId ? '?product_id=' + productId : ''), '_blank', 'noopener');
   }
 
@@ -140,8 +170,8 @@ window.Paywall = (() => {
     el.root.classList.toggle('unlocked', u);
     el.status.textContent = u ? 'PRO UNLOCKED ✓' : '';
     el.title.textContent = u ? 'YOU\'RE PRO' : 'UNLOCK FLAPPY REPS';
-    const why = PAYWALL.gate === 'runs' ? `Free play is ${PAYWALL.freeRuns} runs a day. ${runsLeft()} left today.`
-              : PAYWALL.gate === 'modes' ? 'Push-ups are free. Squats and plank are Pro.'
+    const why = gate() === 'runs' ? (runsLeft() ? 'You get one free game a day.' : 'That was today\'s free game. Unlock to keep playing, or come back tomorrow.')
+              : gate() === 'modes' ? 'Push-ups are free. Squats and plank are Pro.'
               : 'Unlock Flappy Reps to play.';
     el.why.textContent = u ? 'Thanks for supporting the game.' : why;
     el.buy.hidden = u; el.keyRow.hidden = u; el.forget.hidden = !u;
@@ -150,6 +180,7 @@ window.Paywall = (() => {
   function show(reason) {
     if (!el.root) return;
     if (window.FRAnalytics) FRAnalytics.paywallShown();
+    if (!unlocked()) abTrack('paywall');
     render();
     setMsg(reason || '');
     el.root.hidden = false;
@@ -157,6 +188,7 @@ window.Paywall = (() => {
   function hide() { if (el.root) el.root.hidden = true; }
 
   function mount() {
+    if (enabled() && !(lic && lic.key)) abTrack('visit'); // buyers are left out of the test
     el.root = document.getElementById('paywall');
     if (!el.root) return;
     el.title = el.root.querySelector('.pw-title');
@@ -187,6 +219,7 @@ window.Paywall = (() => {
       el.apply.disabled = true; setMsg('Checking…');
       const r = await activate(el.key.value);
       el.apply.disabled = false;
+      if (r.ok) abTrack('paid');
       setMsg(r.ok ? 'Unlocked! Enjoy.' : r.error, r.ok);
       render();
       if (r.ok) setTimeout(hide, 900);
@@ -208,5 +241,5 @@ window.Paywall = (() => {
   }
   document.addEventListener('DOMContentLoaded', mount);
 
-  return { config: PAYWALL, enabled, unlocked, canPlay, isProMode, noteStart, runsLeft, show, hide, activate, revalidate, forget };
+  return { config: PAYWALL, enabled, unlocked, canPlay, isProMode, noteStart, runsLeft, group, show, hide, activate, revalidate, forget };
 })();
