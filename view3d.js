@@ -205,24 +205,25 @@ export async function create(W, H) {
   const blade = new T.BufferGeometry(); blade.setAttribute('position', new T.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0, 1, 0.25], 3)); blade.setAttribute('normal', new T.Float32BufferAttribute([0, 1, 0.3, 0, 1, 0.3, 0, 1, 0.3], 3)); blade.setIndex([0, 1, 2]);
   const cols = ['#ffffff', '#ff5b8a', '#ffd02e', '#a66bff', '#ff6a3c'], chunks = [];
   for (let c = 0; c < CHUNKS; c++) {
-    const G = new T.Group(), isl = [], trunks = [], falls = [], bag = { leaf: [], pink: [], grass: [], flower: [], cloud: [] }, put = (k) => bag[k].push([M.clone(), C.clone()]);
+    const G = new T.Group(), isl = [], trunks = [[], []], falls = [], bag = { leaf: [[], []], pink: [[], []], grass: [[], []], flower: [[], []], cloud: [[], []] }; let R2 = 0; const put = (k) => bag[k][R2].push([M.clone(), C.clone()]);   // [the rest, the big islands on the right], see `trimmed`
     const blob = (k, p, rx, ry, n, size, li) => { for (let i = 0; i < n; i++) { const d = new V(r() * 2 - 1, r() * 2 - 0.7, r() * 2 - 1).normalize(), q = 0.7 + 0.34 * r(), s = size * (0.8 + 0.6 * r()); Q.setFromUnitVectors(F, d.clone().add(new V((r() - 0.5) * 0.9, 0.4 + (r() - 0.5) * 0.9, (r() - 0.5) * 0.9)).normalize()).multiply(new T.Quaternion().setFromAxisAngle(F, r() * 6.28)); M.compose(new V(p.x + d.x * rx * q, p.y + d.y * ry * q, p.z + d.z * rx * q), Q, new V(s, s, s)); C.setScalar(li * (0.66 + 0.34 * (d.y * 0.5 + 0.5)) + 0.1 * r()); put(k); } };
     // Local z runs 0..-CHUNK; the path is periodic over the whole loop, so chunk c always sees the same bend.
     for (let i = 0; i < 7; i++) { const s = i % 2 ? 1 : -1, z = -(i + r() * 0.6) * CHUNK / 7, R0 = 1.8 + 2.1 * r(), I = island(pathX(z - c * CHUNK) + s * (R0 + (s > 0 ? SIDE + 4.2 : 4) + 4.5 * r()), -1.4 + 5.6 * r(), z, R0, R0 * (1.5 + r()), c * 10 + i + 1); I.near = true; isl.push(I); if (i % 4 === 1) falls.push(I); }
     for (let i = 0; i < 4; i++) { const s = i % 2 ? 1 : -1, z = -(i + r()) * CHUNK / 4, R0 = 5.5 + 5.5 * r(), I = island(s * (20 + 20 * r()), -5 + 15 * r(), z, R0, R0 * (1.1 + 0.7 * r()), c * 10 + i + 80); isl.push(I); if (i % 2) falls.push(I); }
     for (const I of isl) {
+      R2 = !I.near && I.X > 0 ? 1 : 0;
       const nt = I.near ? (I.R > 2.6 ? 2 : 1) : 3;
-      for (let k = 0; k < nt; k++) { const p = I.at(0.15 + 0.5 * r(), r() * 6.283), h = I.near ? 1.7 + 1.4 * r() : 3 + 2.5 * r(), kind = r() < 0.36 ? 'pink' : 'leaf', g = new T.CylinderGeometry(h * 0.03, h * 0.075, h, 6, 3), a = g.attributes.position, lean = (r() - 0.5) * h * 0.4; for (let j = 0; j < a.count; j++) { const q = a.getY(j) / h + 0.5; a.setX(j, a.getX(j) + lean * q * q); } g.translate(p.x, p.y + h / 2 - 0.15, p.z); g.computeVertexNormals(); trunks.push(g); for (let b = 0; b < 4; b++) { const t = r() * 6.283, d = b ? h * 0.27 : 0; blob(kind, new V(p.x + lean + Math.cos(t) * d, p.y + h + (r() - 0.35) * h * 0.2, p.z + Math.sin(t) * d), h * 0.33, h * 0.24, 17, h * 0.33, kind === 'pink' ? 0.95 : 0.9); } }
+      for (let k = 0; k < nt; k++) { const p = I.at(0.15 + 0.5 * r(), r() * 6.283), h = I.near ? 1.7 + 1.4 * r() : 3 + 2.5 * r(), kind = r() < 0.36 ? 'pink' : 'leaf', g = new T.CylinderGeometry(h * 0.03, h * 0.075, h, 6, 3), a = g.attributes.position, lean = (r() - 0.5) * h * 0.4; for (let j = 0; j < a.count; j++) { const q = a.getY(j) / h + 0.5; a.setX(j, a.getX(j) + lean * q * q); } g.translate(p.x, p.y + h / 2 - 0.15, p.z); g.computeVertexNormals(); trunks[R2].push(g); for (let b = 0; b < 4; b++) { const t = r() * 6.283, d = b ? h * 0.27 : 0; blob(kind, new V(p.x + lean + Math.cos(t) * d, p.y + h + (r() - 0.35) * h * 0.2, p.z + Math.sin(t) * d), h * 0.33, h * 0.24, 17, h * 0.33, kind === 'pink' ? 0.95 : 0.9); } }
       for (let k = 0; k < 3; k++) blob('leaf', I.at(0.6 + 0.3 * r(), r() * 6.283), I.near ? 0.5 : 1.1, I.near ? 0.35 : 0.8, 9, I.near ? 0.6 : 1.3, 0.82);
       if (!I.near) continue;
       for (let i = 0; i < 420; i++) { M.compose(I.at(Math.sqrt(r()) * 0.985, r() * 6.283), Q.setFromEuler(E.set((r() - 0.5) * 0.9, r() * 6.3, (r() - 0.5) * 0.9)), new V(0.075, 0.2 + 0.24 * r(), 0.3)); C.setHSL(0.215 + 0.06 * r(), 0.68, 0.2 + 0.2 * r()); put('grass'); }
       for (let i = 0; i < 36; i++) { const p = I.at(Math.sqrt(r()) * 0.95, r() * 6.283), s = 0.15 + 0.12 * r(); p.y += 0.2 + 0.12 * r(); M.compose(p, Q.setFromEuler(E.set(-0.9 + (r() - 0.5) * 1.2, (r() - 0.5) * 1.6, 0)), new V(s, s, s)); C.set(cols[Math.floor(noise(p.x * 0.6 + 40, p.z * 0.6 + 90) * 9 + r()) % 5]); put('flower'); }
     }
-    const cl = []; for (let i = 0; i < 9; i++) { const s = 16 + 22 * r(); cl.push([(r() - 0.5) * 150, -12 - 4 * r(), -r() * CHUNK, s]); } for (let i = 0; i < 5; i++) { const s = 10 + 16 * r(); cl.push([(r() < 0.5 ? -1 : 1) * (18 + 50 * r()), -2 + 26 * r(), -r() * CHUNK, s]); }
+    R2 = 0; const cl = []; for (let i = 0; i < 9; i++) { const s = 16 + 22 * r(); cl.push([(r() - 0.5) * 150, -12 - 4 * r(), -r() * CHUNK, s]); } for (let i = 0; i < 5; i++) { const s = 10 + 16 * r(); cl.push([(r() < 0.5 ? -1 : 1) * (18 + 50 * r()), -2 + 26 * r(), -r() * CHUNK, s]); }
     cl.sort((a, b) => a[2] - b[2]).forEach((q) => { M.compose(new V(q[0], q[1], q[2]), Q.identity(), new V(q[3] * (r() < 0.5 ? -1 : 1), q[3] * 0.62, 1)); C.set('#fff'); put('cloud'); });
-    const land = new T.Mesh(merge(isl.map((I) => I.g)), landM), wood = new T.Mesh(merge(trunks), barkM); land.castShadow = land.receiveShadow = wood.castShadow = true; G.add(land, wood);
-    for (const [k, g, m, sh] of [['leaf', card, leafM, 1], ['pink', card, pinkM, 1], ['grass', blade, grassM, 0], ['flower', card, flowerM, 0], ['cloud', card, cloudM, 0]]) { if (!bag[k].length) continue; const im = new T.InstancedMesh(g, m, bag[k].length); bag[k].forEach(([a, b], i) => { im.setMatrixAt(i, a); if (k !== 'cloud') im.setColorAt(i, b); }); im.castShadow = !!sh; im.receiveShadow = k === 'grass'; if (k === 'cloud') im.renderOrder = 1; im.computeBoundingSphere(); G.add(im); }
-    const fg = falls.map((I) => { const a = Math.PI / 2 + (I.X > 0 ? 0.55 : -0.55), p = I.at(0.97, a), w = I.near ? 0.9 : 2.6, L = I.near ? 7 : 20, g = new T.PlaneGeometry(w, 1, 2, 8), b = g.attributes.position, o = new V(Math.cos(a), 0, Math.sin(a)); for (let i = 0; i < b.count; i++) { const v = 0.5 - b.getY(i), x = b.getX(i) * (1 + v * 0.7), k = Math.sqrt(v) * (I.near ? 0.9 : 2.2); b.setXYZ(i, p.x - o.z * x + o.x * k, p.y + 0.04 - v * L, p.z + o.x * x + o.z * k); } return g; }); const fm = new T.Mesh(merge(fg), fallM); fm.renderOrder = 3; G.add(fm);
+    const big = (I) => !I.near && I.X > 0, count = (gs) => gs.reduce((n, g) => n + g.index.count, 0), lands = [isl.filter((I) => !big(I)), isl.filter(big)].map((a) => a.map((I) => I.g)), land = new T.Mesh(merge(lands.flat()), landM), wood = new T.Mesh(merge(trunks.flat()), barkM); G.trim = [[land, count(lands[0])], [wood, count(trunks[0])]]; land.castShadow = land.receiveShadow = wood.castShadow = true; G.add(land, wood);
+    for (const [k, g, m, sh] of [['leaf', card, leafM, 1], ['pink', card, pinkM, 1], ['grass', blade, grassM, 0], ['flower', card, flowerM, 0], ['cloud', card, cloudM, 0]]) { const all = bag[k].flat(); if (!all.length) continue; const im = new T.InstancedMesh(g, m, all.length); G.trim.push([im, bag[k][0].length, all.length]); all.forEach(([a, b], i) => { im.setMatrixAt(i, a); if (k !== 'cloud') im.setColorAt(i, b); }); im.castShadow = !!sh; im.receiveShadow = k === 'grass'; if (k === 'cloud') im.renderOrder = 1; im.computeBoundingSphere(); G.add(im); }
+    const fg = falls.map((I) => { const a = Math.PI / 2 + (I.X > 0 ? 0.55 : -0.55), p = I.at(0.97, a), w = I.near ? 0.9 : 2.6, L = I.near ? 7 : 20, g = new T.PlaneGeometry(w, 1, 2, 8), b = g.attributes.position, o = new V(Math.cos(a), 0, Math.sin(a)); for (let i = 0; i < b.count; i++) { const v = 0.5 - b.getY(i), x = b.getX(i) * (1 + v * 0.7), k = Math.sqrt(v) * (I.near ? 0.9 : 2.2); b.setXYZ(i, p.x - o.z * x + o.x * k, p.y + 0.04 - v * L, p.z + o.x * x + o.z * k); } return g; }); const fm = new T.Mesh(merge(fg), fallM); fm.renderOrder = 3; G.add(fm); G.trim.push([fm, count(fg.filter((g, i) => !big(falls[i])))]);
     scene.add(G); chunks.push(G); await breathe();
   }
   const seaM = new T.MeshBasicMaterial({ map: seaT }); seaT.repeat.set(9, 9); const TILE = 640 / 9, sea = new T.Mesh(new T.PlaneGeometry(640, 640), seaM); sea.rotation.x = -Math.PI / 2; sea.position.y = -15; scene.add(sea);
@@ -273,10 +274,12 @@ export async function create(W, H) {
     for (let i = 0; i < n; i++) { Q.setFromAxisAngle(U, r() * 6.28); g.setMatrixAt(i, new T.Matrix4().compose(new V((i % 2 ? 0.86 : -0.86) + (r() - 0.5) * 0.36, -0.02, 0.98 + r() * 0.3), Q, new V(0.17, 0.09 + r() * 0.1, 0.17))); g.setColorAt(i, C.setHSL(0.25 + r() * 0.05, 0.7, 0.1 + r() * 0.07)); }
     g.renderOrder = 22; g.frustumCulled = false; meG.add(g);
   }
+  function takeMe(me) {                    // new camera picture and mask -> textures
+    if (me.img && me.v !== meV) { meV = me.v; for (const [u, c] of [[meU.a, me.img], [meU.m, me.mask]]) { const t = u.value; if (t.image !== c || t.w0 !== c.width || t.h0 !== c.height) { t.dispose(); t.image = c; t.w0 = c.width; t.h0 = c.height; } t.needsUpdate = true; } }
+  }
   function placeMe(me, now) {
     meG.visible = !!me; if (!me) return;
-    if (me.img && me.v !== meV) { meV = me.v; for (const [u, c] of [[meU.a, me.img], [meU.m, me.mask]]) { const t = u.value; if (t.image !== c || t.w0 !== c.width || t.h0 !== c.height) { t.dispose(); t.image = c; t.w0 = c.width; t.h0 = c.height; } t.needsUpdate = true; } }
-    cam.updateMatrixWorld(); const d = new V(-0.383, -0.656, 0.5).unproject(cam).sub(cam.position).normalize(); meG.position.copy(cam.position).addScaledVector(d, 6.3); meG.position.y += Math.sin(now * 1.3) * 0.04;
+    takeMe(me); cam.updateMatrixWorld(); const d = new V(-0.383, -0.656, 0.5).unproject(cam).sub(cam.position).normalize(); meG.position.copy(cam.position).addScaledVector(d, 6.3); meG.position.y += Math.sin(now * 1.3) * 0.04;
     meG.rotation.y = Math.atan2(cam.position.x - meG.position.x, cam.position.z - meG.position.z);
     const h = me.tall, w = h * (me.img ? me.img.width / me.img.height : 0.5); meMan.scale.set(w, h, 1); meMan.position.set((0.5 - me.cx) * w, h * (me.foot - 0.5) - 0.12, 1.05);
   }
@@ -284,10 +287,19 @@ export async function create(W, H) {
   const slimG = (() => { const p = [], b = 0.05, arc = (x, y, a) => { for (let i = 0; i <= 4; i++) { const q = a - Math.PI / 2 * i / 4; p.push(new T.Vector2(x + Math.cos(q) * b, y + Math.sin(q) * b)); } }; p.push(new T.Vector2(0.33, -1.4), new T.Vector2(0.33, -b)); arc(0.33 + b, -b, Math.PI); arc(0.5 - b, -b, Math.PI / 2); arc(0.5 - b, -0.32 + b, 0); p.push(new T.Vector2(0.4, -0.32), new T.Vector2(0.4, -20)); return new T.LatheGeometry(p, 40); })();
   const slim = Array.from({ length: 7 }, () => [0, 1].map((up) => { const q = new T.Mesh(slimG, pipeM.green); if (up) q.rotation.x = Math.PI; q.visible = false; scene.add(q); return q; }));
   const skyBg = scene.background; let side = false, bw = 0, bh = 0;
+  // Plank in the sky: a wide island across the picture, the player cut out at the size the camera sees them, their shadow.
+  const lieG = new T.Group(), far = 1.5; lieG.visible = false; scene.add(lieG);
+  { const l = new T.Mesh(island(0, 0, 0, 1.7, 2.3, 207, 40).g, landM); l.scale.set(1.35, 1, 2.3); l.receiveShadow = true; lieG.add(l);
+    const q = rng(31), n = 700, g = new T.InstancedMesh(blade, grassM, n), U = new V(0, 1, 0); for (let i = 0; i < n; i++) { Q.setFromAxisAngle(U, q() * 6.28); g.setMatrixAt(i, M.compose(new V(0.55 + q() * 1.2, 0.02, (q() - 0.5) * 6), Q, new V(0.12, 0.12 + q() * 0.16, 0.12))); g.setColorAt(i, C.setHSL(0.24 + q() * 0.06, 0.68, 0.16 + q() * 0.16)); } g.frustumCulled = false; lieG.add(g); }
+  const lieMan = new T.Mesh(card, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: meU, vertexShader: meMan.material.vertexShader, fragmentShader: meMan.material.fragmentShader.replace('min(min(u.x,1.-u.x),1.-u.y)*60.', '(1.-u.y)*60.') }));   // the screen's own sides cut them off, no fading there
+  const lieShade = new T.Mesh(card, meShade.material.clone()); lieShade.material.depthTest = true; lieShade.material.opacity = 0.6; lieShade.renderOrder = -2; lieMan.renderOrder = -1;
+  for (const o of [lieMan, lieShade]) { o.rotation.y = Math.PI / 2; o.visible = false; o.frustumCulled = false; scene.add(o); }
+  // Seen from the side (plank), the big islands on the right would fly between the camera and the player: they're last in every list, so leave them off.
+  const trimmed = (on) => chunks.forEach((G) => G.trim.forEach(([o, n, all]) => { if (all) o.count = on ? n : all; else o.geometry.setDrawRange(0, on ? n : Infinity); }));
   function setSide(on) {                   // swaps the sky world for a see-through picture of just the bird and pipes, and back
-    side = on; cw = bw = bh = 0; chunks.concat(sea, bow).forEach((o) => { o.visible = !on; }); scene.background = on ? null : skyBg; cam.clearViewOffset(); R.setScissorTest(on);
+    side = on; cw = bw = bh = 0; trimmed(on); chunks.concat(sea, bow).forEach((o) => { o.visible = !on; }); scene.background = on ? null : skyBg; cam.clearViewOffset(); R.setScissorTest(on);
     if (on) { trail.visible = meG.visible = false; pool.forEach((o) => { o.lo.G.visible = o.up.G.visible = o.gate.visible = false; }); things.forEach((o) => { o.b.visible = o.h.visible = false; }); }
-    else { slim.forEach((o) => { o[0].visible = o[1].visible = false; }); holder.scale.setScalar(1); ghostH.scale.setScalar(1); }
+    else { slim.forEach((o) => { o[0].visible = o[1].visible = false; }); lieG.visible = lieMan.visible = lieShade.visible = false; chunks.forEach((G) => { G.position.x = 0; }); holder.scale.setScalar(1); ghostH.scale.setScalar(1); }
   }
   function setLook(l) { if (look === l) return; if (bird) { holder.remove(bird); bird.dispose(); } look = l; bird = makeBird(look, texS, texL); bird.scale.setScalar(0.6); bird.rotation.y = Math.PI; holder.add(bird); }
   function flyGhost(x, y, z) { if (!ghost) { ghost = makeBird('diamond', texS, texL, true); ghost.scale.setScalar(0.56); ghost.rotation.y = Math.PI; ghostH.add(ghost); } ghostH.position.set(x, y, z); ghost.flap(phase * 0.8, 1); }
@@ -347,9 +359,11 @@ export async function create(W, H) {
       R.render(scene, cam);
       v.set(X, y, z).project(cam); return { x: (v.x * 0.5 + 0.5) * s.W, y: (0.5 - v.y * 0.5) * s.H, dir };   // where the bird is on screen
     },
-    // Plank: the bird and pipes exactly side-on, see-through around them, to lay over the camera picture. A game pixel is
-    // the same size up and across here, so everything lands where the 2D game has it. Returns the part of the canvas to
-    // draw: a laptop draws the game and its portrait clip in the same frame, and both shapes fit without resizing.
+    // Plank: the bird and pipes exactly side-on. A game pixel is the same size up and across here, so everything lands where
+    // the 2D game has it. Behind them the sky world with the player on a wide island (s.lie = where the camera picture goes,
+    // x, y, w, h in game pixels, and `foot`, the ground's height in it); without s.lie it's see-through, to lay over the
+    // camera picture. Returns the part of the canvas to draw: a laptop draws the game and its portrait clip in the same
+    // frame, and both shapes fit without resizing.
     renderSide(s) {
       if (!side) setSide(true);
       const q = QUAL[quality][0], w = Math.round(s.W * q), h = Math.round(s.H * q), dt = clamp(s.now - last, 0, 0.05), k = S / s.H; last = s.now;
@@ -362,7 +376,20 @@ export async function create(W, H) {
       cam.fov = 2 * Math.atan(S / 2 / D) * 180 / Math.PI; cam.aspect = s.W / s.H; cam.position.set(D, mid, z - (s.W / 2 - s.x) * k); cam.lookAt(0, mid, cam.position.z); cam.updateProjectionMatrix();
       sun.target.position.set(0, 2, z - 10); sun.position.copy(sun.target.position).addScaledVector(sunDir, 45);
       slim.forEach((o, i) => { const p = s.pipes[i]; o[0].visible = o[1].visible = !!p; if (p) o.forEach((m, up) => { m.position.set(0, yy(up ? p.top : p.bottom), z - (p.x + p.w / 2 - s.x) * k); m.scale.setScalar(p.w * 1.2 * k); }); });
-      R.render(scene, cam); return { y: bh - h, w, h };
+      if (s.lie) {
+        // First the world, from a little higher up so the island shows its grass, then the player, bird and pipes over it.
+        const r = s.lie, gy = r.y + r.foot * r.h, zc = cam.position.z, front = [holder, ghostH, ...slim.flat()], was = front.map((o) => o.visible), set = (on) => { front.forEach((o, i) => { o.visible = on && was[i]; }); chunks.concat(sea, lieG).forEach((o) => { o.visible = !on; }); scene.background = on ? null : skyBg; };
+        set(false); lieMan.visible = lieShade.visible = false; fallT += dt; fallM.uniforms.t.value = fallT;
+        chunks.forEach((G, c) => { let b = -c * CHUNK; while (b - CHUNK > z + 70) b -= LEN; G.position.set(-28, 0, b); }); sea.position.set(0, -15, z - (z % TILE));
+        const f0 = cam.fov, g0 = yy(gy); cam.fov = 48.5; cam.position.set(9, g0 + 3.4, zc); cam.lookAt(-6, g0 + 0.7, zc); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+        const ray = v.set(0, 1 - 2 * (gy + 22 * s.unit) / s.H, 0.5).unproject(cam).sub(cam.position); lieG.position.set(-1.3, cam.position.y - 9 * ray.y / ray.x, zc); lieG.scale.z = Math.max(1, s.W / s.H / 0.5625);
+        R.render(scene, cam);
+        set(true); cam.fov = f0; cam.position.set(D, mid, zc); cam.lookAt(0, mid, zc); cam.updateProjectionMatrix();
+        const e = k * (D + far) / D, at = (o, px, py, w, h) => { o.position.set(-far, mid + (s.H / 2 - py) * e, zc - (px - s.W / 2) * e); o.scale.set(w * e, h * e, 1); };
+        if (r.me) { takeMe(r.me); at(lieMan, r.x + r.w / 2, r.y + r.h / 2, r.w, r.h); at(lieShade, s.W / 2, gy + 8 * s.unit, s.W * 1.15, 70 * s.unit); lieMan.visible = lieShade.visible = true; }
+        R.autoClear = false; R.clearDepth(); R.render(scene, cam); R.autoClear = true;
+      } else { scene.background = null; chunks.concat(sea, lieG, lieMan, lieShade).forEach((o) => { o.visible = false; }); R.render(scene, cam); }
+      return { y: bh - h, w, h };
     },
   };
   api.setQuality(0);

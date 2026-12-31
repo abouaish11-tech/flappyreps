@@ -383,9 +383,9 @@
   // ---------- The player cut out of the room (3D look, upright screens) ----------
   // The tracker also returns a mask of the person; view3d.js puts the cut-out on an island in the world. Costs the tracker
   // ~40% more time a frame, so it's only on when it's shown, and a phone that can't keep up goes back to the camera window.
-  const cut = { on: false, off: /[?&]cut=0/.test(location.search), ms: 0, n: 0, v: 0, at: 0, img: null, mask: null, cx: 0.5, foot: 0.95, tall: 3.25, top: null, bw: 0, t: 0, fit: 0, fits: false };
+  const cut = { on: false, off: /[?&]cut=0/.test(location.search), ms: 0, n: 0, v: 0, at: 0, img: null, mask: null, cx: 0.5, foot: 0.95, tall: 3.25, top: null, bw: 0, t: 0, fit: 0, fits: false, hip: 0.5 };
   const CUT_SLOW_MS = 60;
-  const cutWanted = () => v3.want && !v3.failed && !cut.off && !duel.on && !MODES[mode].hold && H > W;   // plank shows the whole camera picture
+  const cutWanted = () => v3.want && !v3.failed && !cut.off && !duel.on && (H > W || !!MODES[mode].hold);
   function tuneCutout() {
     if (state === 'playing' || state === 'countdown') return;   // switching restarts the tracker
     if (cut.on && cut.n > 60 && cut.ms > CUT_SLOW_MS && !/[?&]cut=1/.test(location.search)) cut.off = true;
@@ -396,7 +396,8 @@
   }
   // The island only works when head and shoulders are inside the camera picture: cut off by its edge they'd have straight sides.
   // Decided while getting ready (cut.fit = share of the last seconds that was fine) and kept for the whole run.
-  const cutLive = () => cut.on && cut.fits && cut.v > 0 && performance.now() - cut.at < 1500;   // nobody in view: the camera window helps them back in
+  // Not in plank: there the cut-out fills the screen, so its edges are the screen's own.
+  const cutLive = () => cut.on && (cut.fits || !!MODES[mode].hold) && cut.v > 0 && performance.now() - cut.at < 1500;   // nobody in view: the camera window helps them back in
   function takeCutout(res, lm) {
     const src = res.image, m = res.segmentationMask;
     if (!src || !m || !lm) return;
@@ -419,9 +420,10 @@
     cut.fit += ((inside(0) && inside(11) && inside(12) ? 1 : 0) - cut.fit) * Math.min(1, dt / 1.5);
     if (state !== 'playing' && state !== 'over') cut.fits = cut.fit > (cut.fits ? 0.6 : 0.8);
     const rate = state === 'playing' ? 0.15 : 2.5, ease = Math.min(1, dt * rate); cut.t = now;
-    const low = [15, 16, 19, 20, 27, 28, 29, 30, 31, 32].filter(see).map((i) => lm[i].y), foot = low.length ? Math.min(1, Math.max(0.55, Math.max(...low))) : 1;
+    const hold = !!MODES[mode].hold, low = [15, 16, 19, 20, 27, 28, 29, 30, 31, 32, ...(hold ? [13, 14] : [])].filter(see).map((i) => lm[i].y + (hold ? 0.02 : 0)), foot = low.length ? Math.min(1, Math.max(0.55, Math.max(...low))) : 1;
     const xs = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26].filter(see).map((i) => Math.min(1, Math.max(0, lm[i].x)));
-    if (see(0) && xs.length > 2) {
+    if (hold) { cut.foot += (foot - cut.foot) * (cut.v ? ease : 1); if (see(23)) cut.hip += (lm[23].y - cut.hip) * ease; }
+    else if (see(0) && xs.length > 2) {
       const neck = see(11) && see(12) ? Math.max(0.03, (lm[11].y + lm[12].y) / 2 - lm[0].y) : 0.08, top = Math.max(0, lm[0].y - neck * 0.9), bw = Math.min(1, (Math.max(...xs) - Math.min(...xs)) * 1.25), mid = (Math.max(...xs) + Math.min(...xs)) / 2;
       if (cut.top === null) { cut.top = top; cut.bw = bw; cut.foot = foot; cut.cx = mid; }
       const drift = state === 'playing' ? 0 : dt * 0.02;   // remember the tallest and widest they've been
@@ -2724,7 +2726,7 @@
   }
   // Everything drawn for one frame, at the current W/H/ctx; `video` draws the camera layer.
   function renderScene(video) {
-    if (view3dShown()) { if (MODES[mode].hold) renderRoom3D(video); else renderScene3D(); return; }
+    if (view3dShown()) { if (MODES[mode].hold) renderPlank3D(video); else renderScene3D(); return; }
     ctx.save();
     if (fx.shake > 0) {
       const mag = 16 * unit * fx.shake * fx.shake;
@@ -2757,7 +2759,7 @@
   const v3Param = new URLSearchParams(location.search).get('3d');
   if (v3Param === '1') localStorage.setItem(V3_OK_KEY, '1'); else if (v3Param === '0') localStorage.removeItem(V3_OK_KEY);
   const V3_AVAILABLE = V3_PUBLIC || localStorage.getItem(V3_OK_KEY) === '1' || ['localhost', '127.0.0.1'].includes(location.hostname);
-  const v3 = { want: V3_AVAILABLE && (localStorage.getItem(VIEW_KEY) === '3d'), api: null, loading: null, failed: false, clean: false, ms: 0, n: 0, was: 0, fixed: false, at: { x: 0, y: 0 } };
+  const v3 = { sky: false, want: V3_AVAILABLE && (localStorage.getItem(VIEW_KEY) === '3d'), api: null, loading: null, failed: false, clean: false, ms: 0, n: 0, was: 0, fixed: false, at: { x: 0, y: 0 } };
   function load3D() {
     if (v3.api || v3.loading || v3.failed) return;
     v3.loading = import('./view3d.js?v=20261231a').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
@@ -2813,26 +2815,36 @@
     if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${0.7 * fx.flash})`; ctx.fillRect(0, 0, W, H); }
     ctx.save(); ctx.globalAlpha = 0.9; text('flappyreps.com', W > H ? 20 * unit : W / 2, H - 20 * unit, 10 * unit, { align: W > H ? 'left' : 'center' }); ctx.restore();
   }
-  // Plank in 3D (2026-12-31, the user's pick of two mock-ups): set up like 2D, the player's own room across the whole
-  // screen with the 3D bird and pipes in front. On an island in the corner a planking body was tiny and cut off.
-  function renderRoom3D(video) {
-    const at = v3.api.renderSide({ W, H, unit, now: performance.now() / 1000, dist: groundX, x: bird.x, y: bird.y, vy: bird.vy, state, stage: stateTimer / 1000, pipes, look: skinId, heat: 0, ghostY: ghostHeight(), ground: groundTop() });
+  // Plank in 3D (2026-12-31, the user's pick of two mock-ups): set up like 2D, the player across the whole screen at the
+  // size the camera sees them, cut out and lying on a wide island, with the 3D bird and pipes in front, side-on. On the small
+  // island in the corner a planking body was tiny and cut off. A phone too slow for the cut-out shows their room instead.
+  function renderPlank3D(video) {
+    if (state !== 'playing' && state !== 'over') v3.sky = cut.on && cut.v > 0;   // decided before the run
+    const at = v3.api.renderSide({ lie: v3.sky ? lieRect() : null,  W, H, unit, now: performance.now() / 1000, dist: groundX, x: bird.x, y: bird.y, vy: bird.vy, state, stage: stateTimer / 1000, pipes, look: skinId, heat: 0, ghostY: ghostHeight(), ground: groundTop() });
     ctx.save();
     if (fx.shake > 0) { const m = 16 * unit * fx.shake * fx.shake; ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m); }
-    video();
-    drawTrackingGuide();
-    for (const p of pipes) {                 // soft shadow on the room, right of each pipe
+    if (!v3.sky) { video(); drawTrackingGuide(); }
+    if (!v3.sky) for (const p of pipes) {    // soft shadow on the room, right of each pipe
       const x = p.x + p.w * 0.9, g = ctx.createLinearGradient(x, 0, x + 26 * unit, 0); g.addColorStop(0, 'rgba(0,0,0,0.36)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(x, 0, 26 * unit, p.top); ctx.fillRect(x, p.bottom, 26 * unit, H - p.bottom);
     }
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(v3.api.canvas, 0, at.y, at.w, at.h, 0, 0, W, H);
     ctx.restore();
+    if (v3.sky && state === 'ready') drawTrackingGuide();
+    if (v3.sky && !clipPass) drawCamWindow();   // only when nobody is in view, to help them back in
     if (state === 'over') { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(0, 0, W, H); }
     drawFx();
     drawHUD();
     if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${0.7 * fx.flash})`; ctx.fillRect(0, 0, W, H); }
     ctx.save(); ctx.globalAlpha = 0.9; text('flappyreps.com', W > H ? 20 * unit : W / 2, H - 20 * unit, 10 * unit, { align: W > H ? 'left' : 'center' }); ctx.restore();
+  }
+  // Where the camera picture goes on screen: exactly where 2D has it. A laptop's clip fits its width, hips at the bird's height.
+  function lieRect() {
+    const me = cutLive() ? cut : null;
+    if (!clipPass) return { x: -crop.x / crop.w * W, y: -crop.y / crop.h * H, w: W / crop.w, h: H / crop.h, foot: cut.foot, me };
+    const h = cut.img ? W * cut.img.height / cut.img.width : H, y = cut.hip * (H - h);
+    return { x: 0, y, w: W, h, foot: cut.foot, me };
   }
   // Height bar, upper left (3D view, in the thermometer's place): the dot is you, the coloured zone is the next gap (green
   // once you're inside it), the faint one is the gap after that. The light trail in view3d.js says the same in the world.
