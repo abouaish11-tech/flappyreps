@@ -222,6 +222,7 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   the menu, and the site copy/JSON-LD/llms.txt say it is a paid game, no free offer). Other options: `'runs'`
   (`freeRuns` per day, counted in `pushup-bird-starts`; was 1 free run a day until 2026-12-19) or `'modes'`
   (`freeModes` free, others tagged PRO). Duels stay free (no paywall check).
+  Cancelling (2026-12-31): "Manage or cancel subscription" links to `portalUrl` (Polar, email sign-in) sit at the bottom of the homepage, on the payment screen and in the FAQ (home + `/faq/`).
   **Paywall A/B test "ab1" (live 2026-12-30, the user's ask):** `PAYWALL.ab`; each browser gets a random 50/50 group kept in
   `pushup-bird-ab1`: a = paywall on the first Play (`gate`), b = `freeRuns` (1) a day first (`gate()` returns 'runs'). Buyers,
   `?paywall=0/1` and `?ab=a|b` (preview) aren't counted. Events `ab1_<a|b>_<visit|try|play|paywall|buy|paid>`, one per page load;
