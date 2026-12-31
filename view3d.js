@@ -23,7 +23,8 @@ const PER_PX = 0.03;                     // world units flown per game pixel (at
 const pathX = (z) => Math.sin(z * Math.PI * 4 / LEN) * 1.5;
 // Where the camera flies: `back` behind and `side` to the right of the bird. The player's own picture fills the lower left of
 // the screen (drawCamWindow in script.js), so the whole view slides right by `shift` of the width.
-const VIEW = { port: { fov: 58, shift: 0.29, back: 10.5, side: 2.8 }, land: { fov: 46, shift: 0.23, back: 6.6, side: 3.7 } };
+const VIEW = { port: { fov: 58, shift: 0.29, back: 10.5, side: 2.8 }, land: { fov: 46, shift: 0.23, back: 6.6, side: 3.7 },
+  mid: { shift: 0.25, up: 0.1, x: 0, y: -0.7 } };   // push-ups on a phone: the player in the middle (x, y of their island on screen), bird and pipes moved up above them
 const SIDE = 3.7;                        // room the right-hand islands leave for the camera
 const HAZE = '#bfe0f2';
 
@@ -277,9 +278,9 @@ export async function create(W, H) {
   function takeMe(me) {                    // new camera picture and mask -> textures
     if (me.img && me.v !== meV) { meV = me.v; for (const [u, c] of [[meU.a, me.img], [meU.m, me.mask]]) { const t = u.value; if (t.image !== c || t.w0 !== c.width || t.h0 !== c.height) { t.dispose(); t.image = c; t.w0 = c.width; t.h0 = c.height; } t.needsUpdate = true; } }
   }
-  function placeMe(me, now) {
+  function placeMe(me, now, m) {
     meG.visible = !!me; if (!me) return;
-    takeMe(me); cam.updateMatrixWorld(); const d = new V(-0.383, -0.656, 0.5).unproject(cam).sub(cam.position).normalize(); meG.position.copy(cam.position).addScaledVector(d, 6.3); meG.position.y += Math.sin(now * 1.3) * 0.04;
+    takeMe(me); cam.updateMatrixWorld(); const d = new V(m ? m.x : -0.383, m ? m.y : -0.656, 0.5).unproject(cam).sub(cam.position).normalize(); meG.position.copy(cam.position).addScaledVector(d, 6.3); meG.position.y += Math.sin(now * 1.3) * 0.04;
     meG.rotation.y = Math.atan2(cam.position.x - meG.position.x, cam.position.z - meG.position.z);
     const h = me.tall, w = h * (me.img ? me.img.width / me.img.height : 0.5); meMan.scale.set(w, h, 1); meMan.position.set((0.5 - me.cx) * w, h * (me.foot - 0.5) - 0.12, 1.05);
   }
@@ -307,7 +308,7 @@ export async function create(W, H) {
   const boxG = new T.BoxGeometry(1, 1, 1), boxM = new T.MeshStandardMaterial({ map: faceT, roughness: 0.6, emissive: '#ff2a2a', emissiveIntensity: 0 }), hoopG = new T.TorusGeometry(1, 0.13, 12, 44), hoopM = new T.MeshStandardMaterial({ color: '#ffc21a', metalness: 0.75, roughness: 0.2, emissive: '#c88400', emissiveIntensity: 0.55 });
   const things = Array.from({ length: 4 }, () => { const b = new T.Mesh(boxG, boxM), h = new T.Mesh(hoopG, hoopM); b.castShadow = h.castShadow = true; scene.add(b, h); return { b, h }; });
 
-  const texS = featherTex(false), texL = featherTex(true), holder = new T.Group(), ghostH = new T.Group(); scene.add(holder, ghostH); let bird = null, look = null, ghost = null, phase = 0, last = 0, quality = -1, cw = 0, ch = 0, fallT = 0;
+  let cm = null; const texS = featherTex(false), texL = featherTex(true), holder = new T.Group(), ghostH = new T.Group(); scene.add(holder, ghostH); let bird = null, look = null, ghost = null, phase = 0, last = 0, quality = -1, cw = 0, ch = 0, fallT = 0;
   const QUAL = [[1, true], [0.8, true], [0.66, false], [0.5, false]];   // share of the full size, shadows
   const v = new V(), api = {
     canvas, lowest: QUAL.length - 1, get quality() { return quality; }, info: R.info,
@@ -316,7 +317,8 @@ export async function create(W, H) {
     render(s) {
       if (side) setSide(false);
       const w = Math.round(s.W * QUAL[quality][0]), h = Math.round(s.H * QUAL[quality][0]), dt = clamp(s.now - last, 0, 0.05); last = s.now;
-      if (w !== cw || h !== ch) { cw = w; ch = h; R.setSize(w, h, false); cam.aspect = w / h; const L = h > w ? VIEW.port : VIEW.land; cam.fov = L.fov; cam.setViewOffset(w, h, -L.shift * w, 0, w, h); }
+      const m = s.mid && h > w ? VIEW.mid : null;
+      if (w !== cw || h !== ch || m !== cm) { if (w !== cw || h !== ch) R.setSize(w, h, false); cw = w; ch = h; cm = m; cam.aspect = w / h; const L = h > w ? VIEW.port : VIEW.land; cam.fov = L.fov; cam.setViewOffset(w, h, -(m ? m.shift : L.shift) * w, m ? m.up * h : 0, w, h); }
       setLook(s.look);
       const k = PER_PX / s.unit, yy = (y) => Y0 + (s.ground - y) / s.H * S, z = -((s.dist * k) % LEN), X = pathX(z), y = yy(s.y), vy = -s.vy / s.H * S, port = h > w, L = port ? VIEW.port : VIEW.land, back = L.back;
       const over = s.state === 'over' ? s.stage : 0;               // seconds since the crash: the bird tumbles out of the picture
@@ -354,7 +356,7 @@ export async function create(W, H) {
         if (e.kind === 'box') { o.b.visible = true; o.b.position.set(pathX(zc), yy(e.y), zc); o.b.scale.setScalar(sz * 1.15 * grow + 0.001); o.b.rotation.set(Math.sin(e.t * 3) * 0.1, Math.sin(e.t * 2.2) * 0.25, 0); }
         else { const since = e.got === undefined ? 0 : e.t - e.got, a = 1 - since * 2.6; if (a <= 0) return; o.h.visible = true; o.h.position.set(pathX(zc), yy(e.y), zc); o.h.scale.setScalar(sz * 1.2 * grow * (1 + (1 - a) * 0.9) + 0.001); o.h.scale.z = sz * 1.2 * a; o.h.rotation.set(0, Math.sin(e.t * 2.4) * 0.3, 0); }
       });
-      placeMe(s.me, s.now);
+      placeMe(s.me, s.now, m);
       boxM.emissiveIntensity = 0.18 + 0.18 * Math.sin(s.now * 9);
       R.render(scene, cam);
       v.set(X, y, z).project(cam); return { x: (v.x * 0.5 + 0.5) * s.W, y: (0.5 - v.y * 0.5) * s.H, dir };   // where the bird is on screen

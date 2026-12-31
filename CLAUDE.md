@@ -116,6 +116,9 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   drawn into the mask, it loses the back at the bottom of a push-up) and `placeMe()` in `view3d.js` shows the cut-out on a floating island lower left,
   so it's in the clips too. `cut` holds the state: `cut.fits` = head and shoulders inside the picture, decided before the run; if not (or
   slower than `CUT_SLOW_MS`, or nobody seen for 1.5 s) the camera window shows instead, with a STEP BACK hint while calibrating. `?cut=0` turns it off, `?cut=1` keeps it on however slow; `?debug=1` shows which one is on and the tracker time.
+  **Push-ups in the middle** (2026-12-31, the user's ask, phones/upright only): `VIEW.mid` in `view3d.js`, on when script.js passes `mid` (mode pushup): the player's
+  island in the centre, the picture moved up (`up`) so the bird passes above their head and low gaps show over the shoulder; further up, the bird covers the score.
+  The camera window (slow phones) is centred too. Squats stay lower left. Bench: `marketing/3d-mockups/middle.js` (layouts side by side).
   **Plank in 3D** (2026-12-31, the user's pick of mock-ups: on the small island a planking body was tiny and cut off, and videos lost viewers): set up like
   2D, the player across the whole screen at the size the camera sees them, cut out and lying on a wide island, 3D bird and pipes in front, side-on.
   `renderPlank3D()` + `lieRect()` in script.js, `renderSide()` in `view3d.js`: world first, then `clearDepth` and the player, bird and pipes with a camera where one game

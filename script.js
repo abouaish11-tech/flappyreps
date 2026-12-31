@@ -2762,7 +2762,7 @@
   const v3 = { sky: false, want: V3_AVAILABLE && (localStorage.getItem(VIEW_KEY) === '3d'), api: null, loading: null, failed: false, clean: false, ms: 0, n: 0, was: 0, fixed: false, at: { x: 0, y: 0 } };
   function load3D() {
     if (v3.api || v3.loading || v3.failed) return;
-    v3.loading = import('./view3d.js?v=20261231a').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
+    v3.loading = import('./view3d.js?v=20261231b').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
         // Phones may take the graphics memory back (app in the background): 2D carries on until 3D is rebuilt.
         api.canvas.addEventListener('webglcontextlost', () => { if (v3.api === api) { v3.api = null; setTimeout(() => { if (v3.want) load3D(); }, 800); } }, { once: true });
         if (/[?&]q3=\d/.test(location.search)) { api.setQuality(+location.search.match(/q3=(\d)/)[1]); v3.fixed = true; } })
@@ -2795,7 +2795,7 @@
   }
   function renderScene3D() {
     const cv = v3.api.canvas;
-    if (!clipPass) v3.at = v3.api.render({ W, H, unit, now: performance.now() / 1000, dist: groundX, x: bird.x, y: bird.y, vy: bird.vy, state, stage: stateTimer / 1000, pipes, extras, look: skinId, heat: state === 'playing' ? run.oh || 0 : 0, ghostY: ghostHeight(), ground: groundTop(), me: cutLive() ? cut : null });
+    if (!clipPass) v3.at = v3.api.render({ W, H, unit, now: performance.now() / 1000, dist: groundX, x: bird.x, y: bird.y, vy: bird.vy, state, stage: stateTimer / 1000, pipes, extras, look: skinId, heat: state === 'playing' ? run.oh || 0 : 0, ghostY: ghostHeight(), ground: groundTop(), me: cutLive() ? cut : null, mid: mode === 'pushup' });
     ctx.save();
     if (fx.shake > 0) { const m = 16 * unit * fx.shake * fx.shake; ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m); }
     ctx.imageSmoothingEnabled = true;
@@ -2879,7 +2879,7 @@
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, H - h - 3 * unit, W, 6 * unit);
       return;
     }
-    const w = W * 0.46, h = w * vh / vw, x = 22 * unit, y = H - h - 44 * unit, r = 22 * unit;
+    const mid = mode === 'pushup' && H > W, w = W * (mid ? 0.36 : 0.46), h = w * vh / vw, x = mid ? (W - w) / 2 : 22 * unit, y = H - h - 44 * unit, r = 22 * unit;
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 24 * unit; ctx.shadowOffsetY = 8 * unit;
     rrect(x - 3 * unit, y - 3 * unit, w + 6 * unit, h + 6 * unit, r + 3 * unit); ctx.fillStyle = '#ffffff'; ctx.fill();
