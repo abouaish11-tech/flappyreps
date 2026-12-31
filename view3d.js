@@ -165,7 +165,7 @@ function pipeGeo() {                     // mouth at y = 0, body running down
 
 export async function create(W, H) {
   T = T || await import(THREE_URL);
-  const V = T.Vector3, canvas = document.createElement('canvas'), R = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const V = T.Vector3, canvas = document.createElement('canvas'), R = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   R.setPixelRatio(1); R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.0; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(64, W / H, 0.1, 600), sunDir = new V(0.62, 0.66, 0.42).normalize(), r = rng(23); scene.fog = new T.FogExp2(HAZE, 0.0092);
 
@@ -280,6 +280,17 @@ export async function create(W, H) {
     meG.rotation.y = Math.atan2(cam.position.x - meG.position.x, cam.position.z - meG.position.z);
     const h = me.tall, w = h * (me.img ? me.img.width / me.img.height : 0.5); meMan.scale.set(w, h, 1); meMan.position.set((0.5 - me.cx) * w, h * (me.foot - 0.5) - 0.12, 1.05);
   }
+  // Plank: slim pipes, the same width as the 2D game's (half a unit of radius at the lip, sized in renderSide()).
+  const slimG = (() => { const p = [], b = 0.05, arc = (x, y, a) => { for (let i = 0; i <= 4; i++) { const q = a - Math.PI / 2 * i / 4; p.push(new T.Vector2(x + Math.cos(q) * b, y + Math.sin(q) * b)); } }; p.push(new T.Vector2(0.33, -1.4), new T.Vector2(0.33, -b)); arc(0.33 + b, -b, Math.PI); arc(0.5 - b, -b, Math.PI / 2); arc(0.5 - b, -0.32 + b, 0); p.push(new T.Vector2(0.4, -0.32), new T.Vector2(0.4, -20)); return new T.LatheGeometry(p, 40); })();
+  const slim = Array.from({ length: 7 }, () => [0, 1].map((up) => { const q = new T.Mesh(slimG, pipeM.green); if (up) q.rotation.x = Math.PI; q.visible = false; scene.add(q); return q; }));
+  const skyBg = scene.background; let side = false, bw = 0, bh = 0;
+  function setSide(on) {                   // swaps the sky world for a see-through picture of just the bird and pipes, and back
+    side = on; cw = bw = bh = 0; chunks.concat(sea, bow).forEach((o) => { o.visible = !on; }); scene.background = on ? null : skyBg; cam.clearViewOffset(); R.setScissorTest(on);
+    if (on) { trail.visible = meG.visible = false; pool.forEach((o) => { o.lo.G.visible = o.up.G.visible = o.gate.visible = false; }); things.forEach((o) => { o.b.visible = o.h.visible = false; }); }
+    else { slim.forEach((o) => { o[0].visible = o[1].visible = false; }); holder.scale.setScalar(1); ghostH.scale.setScalar(1); }
+  }
+  function setLook(l) { if (look === l) return; if (bird) { holder.remove(bird); bird.dispose(); } look = l; bird = makeBird(look, texS, texL); bird.scale.setScalar(0.6); bird.rotation.y = Math.PI; holder.add(bird); }
+  function flyGhost(x, y, z) { if (!ghost) { ghost = makeBird('diamond', texS, texL, true); ghost.scale.setScalar(0.56); ghost.rotation.y = Math.PI; ghostH.add(ghost); } ghostH.position.set(x, y, z); ghost.flap(phase * 0.8, 1); }
   const faceT = canvasTex(128, 128, (g) => { g.fillStyle = '#1b2030'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#f4f6fb'; g.fillRect(9, 9, 110, 110); g.fillStyle = '#d5dcea'; g.fillRect(100, 9, 19, 110); g.fillRect(9, 100, 110, 19); g.strokeStyle = '#d3203a'; g.lineWidth = 13; g.lineCap = 'round'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(60 + 32 * s, 38); g.lineTo(60 + 12 * s, 50); g.stroke(); } g.fillStyle = '#1b2030'; g.fillRect(34, 54, 13, 20); g.fillRect(73, 54, 13, 20); g.beginPath(); g.arc(60, 98, 17, Math.PI * 1.1, Math.PI * 1.9); g.lineWidth = 8; g.strokeStyle = '#1b2030'; g.stroke(); });
   const boxG = new T.BoxGeometry(1, 1, 1), boxM = new T.MeshStandardMaterial({ map: faceT, roughness: 0.6, emissive: '#ff2a2a', emissiveIntensity: 0 }), hoopG = new T.TorusGeometry(1, 0.13, 12, 44), hoopM = new T.MeshStandardMaterial({ color: '#ffc21a', metalness: 0.75, roughness: 0.2, emissive: '#c88400', emissiveIntensity: 0.55 });
   const things = Array.from({ length: 4 }, () => { const b = new T.Mesh(boxG, boxM), h = new T.Mesh(hoopG, hoopM); b.castShadow = h.castShadow = true; scene.add(b, h); return { b, h }; });
@@ -291,14 +302,15 @@ export async function create(W, H) {
     setQuality(q) { q = clamp(q, 0, QUAL.length - 1); if (q === quality) return; quality = q; cw = 0; const sh = QUAL[q][1]; if (sun.castShadow !== sh) { sun.castShadow = sh; } },
     // s: { W, H, unit, now (s), dist (px scrolled), x, y, vy, tilt, state, pipes, extras, look, heat, ghostY, ground, stage }
     render(s) {
+      if (side) setSide(false);
       const w = Math.round(s.W * QUAL[quality][0]), h = Math.round(s.H * QUAL[quality][0]), dt = clamp(s.now - last, 0, 0.05); last = s.now;
       if (w !== cw || h !== ch) { cw = w; ch = h; R.setSize(w, h, false); cam.aspect = w / h; const L = h > w ? VIEW.port : VIEW.land; cam.fov = L.fov; cam.setViewOffset(w, h, -L.shift * w, 0, w, h); }
-      if (look !== s.look) { if (bird) { holder.remove(bird); bird.dispose(); } look = s.look; bird = makeBird(look, texS, texL); bird.scale.setScalar(0.6); bird.rotation.y = Math.PI; holder.add(bird); }
+      setLook(s.look);
       const k = PER_PX / s.unit, yy = (y) => Y0 + (s.ground - y) / s.H * S, z = -((s.dist * k) % LEN), X = pathX(z), y = yy(s.y), vy = -s.vy / s.H * S, port = h > w, L = port ? VIEW.port : VIEW.land, back = L.back;
       const over = s.state === 'over' ? s.stage : 0;               // seconds since the crash: the bird tumbles out of the picture
       holder.position.set(X, y - over * over * 7, z); holder.rotation.set(clamp(vy * 0.07, -0.42, 0.4) + 0.1 - over * 2.5, 0, clamp((pathX(z - 2) - X) * -0.5, -0.3, 0.3) + over * 1.5); holder.visible = over < 1.6;
       phase += dt * (over ? 4 : vy > 0.4 ? 22 : 15); bird.flap(phase, vy < -2 ? 0.55 : 1); bird.heat(s.heat);
-      if (s.ghostY !== null) { if (!ghost) { ghost = makeBird('diamond', texS, texL, true); ghost.scale.setScalar(0.56); ghost.rotation.y = Math.PI; ghostH.add(ghost); } ghostH.position.set(X + 0.9, yy(s.ghostY), z - 0.5); ghost.flap(phase * 0.8, 1); } ghostH.visible = s.ghostY !== null;
+      if (s.ghostY !== null) flyGhost(X + 0.9, yy(s.ghostY), z - 0.5); ghostH.visible = s.ghostY !== null;
       // The camera flies beside the bird, on its right: from straight behind, the bird covered the pipes and far gaps all
       // shrank to the middle of the screen, so players couldn't tell up from down.
       cam.position.set(lerp(X, pathX(z + back), 0.8) + L.side, lerp(y, MID, 0.75) + 1.2, z + back); cam.lookAt(X + (port ? 0.4 : 1.2), lerp(y, MID, 0.85) - 0.3, z - 3);
@@ -334,6 +346,23 @@ export async function create(W, H) {
       boxM.emissiveIntensity = 0.18 + 0.18 * Math.sin(s.now * 9);
       R.render(scene, cam);
       v.set(X, y, z).project(cam); return { x: (v.x * 0.5 + 0.5) * s.W, y: (0.5 - v.y * 0.5) * s.H, dir };   // where the bird is on screen
+    },
+    // Plank: the bird and pipes exactly side-on, see-through around them, to lay over the camera picture. A game pixel is
+    // the same size up and across here, so everything lands where the 2D game has it. Returns the part of the canvas to
+    // draw: a laptop draws the game and its portrait clip in the same frame, and both shapes fit without resizing.
+    renderSide(s) {
+      if (!side) setSide(true);
+      const q = QUAL[quality][0], w = Math.round(s.W * q), h = Math.round(s.H * q), dt = clamp(s.now - last, 0, 0.05), k = S / s.H; last = s.now;
+      if (!cw) { cw = 1; bw = bh = 0; } if (w > bw || h > bh) { bw = Math.max(bw, w); bh = Math.max(bh, h); R.setSize(bw, bh, false); }
+      R.setViewport(0, 0, w, h); R.setScissor(0, 0, w, h); setLook(s.look);
+      const yy = (y) => Y0 + (s.ground - y) * k, z = -((s.dist * k) % LEN), y = yy(s.y), vy = -s.vy * k, over = s.state === 'over' ? s.stage : 0, D = Math.max(8, s.W * k * 1.15), mid = yy(s.H / 2), size = s.unit * k / 0.0108;
+      holder.position.set(0, y - over * over * 7, z); holder.rotation.set(clamp(vy * 0.07, -0.42, 0.4) + 0.1 - over * 2.5, 0, 0); holder.scale.setScalar(size); holder.visible = over < 1.6;
+      phase += dt * (over ? 4 : vy > 0.4 ? 22 : 15); bird.flap(phase, vy < -2 ? 0.55 : 1); bird.heat(s.heat);
+      ghostH.visible = s.ghostY !== null; if (ghostH.visible) { flyGhost(-0.8, yy(s.ghostY), z); ghostH.scale.setScalar(size); }
+      cam.fov = 2 * Math.atan(S / 2 / D) * 180 / Math.PI; cam.aspect = s.W / s.H; cam.position.set(D, mid, z - (s.W / 2 - s.x) * k); cam.lookAt(0, mid, cam.position.z); cam.updateProjectionMatrix();
+      sun.target.position.set(0, 2, z - 10); sun.position.copy(sun.target.position).addScaledVector(sunDir, 45);
+      slim.forEach((o, i) => { const p = s.pipes[i]; o[0].visible = o[1].visible = !!p; if (p) o.forEach((m, up) => { m.position.set(0, yy(up ? p.top : p.bottom), z - (p.x + p.w / 2 - s.x) * k); m.scale.setScalar(p.w * 1.2 * k); }); });
+      R.render(scene, cam); return { y: bh - h, w, h };
     },
   };
   api.setQuality(0);

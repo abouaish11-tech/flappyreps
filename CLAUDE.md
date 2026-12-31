@@ -116,6 +116,10 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   drawn into the mask, it loses the back at the bottom of a push-up) and `placeMe()` in `view3d.js` shows the cut-out on a floating island lower left,
   so it's in the clips too. `cut` holds the state: `cut.fits` = head and shoulders inside the picture, decided before the run; if not (or
   slower than `CUT_SLOW_MS`, or nobody seen for 1.5 s) the camera window shows instead, with a STEP BACK hint while calibrating. `?cut=0` turns it off, `?cut=1` keeps it on however slow; `?debug=1` shows which one is on and the tracker time.
+  **Plank in 3D** (2026-12-31, the user's pick of two mock-ups: on the island a planking body was tiny and cut off, and videos lost viewers): no sky
+  world, the player's own room fills the screen as in 2D with the 3D bird and pipes in front, side-on. `renderRoom3D()` draws the camera, then the see-through
+  picture from `renderSide()` in `view3d.js` (one game pixel is the same size up and across, so everything lands where the 2D game has it). No person mask, height
+  bar or camera window in plank; laptop clips keep the whole camera width (`trackClipFrame()`). Push-ups and squats stay in the sky world.
   Bench: `view3d.js` (Chrome, real tracker with `CAM=` a video), `view3d_webkit.js` (Safari's engine, records a clip).
 - The loop's `dt` is clamped at 0: a first frame stamped before the script ran made `flapT` negative and froze the page on load (fixed 2026-12-29).
 - `window.__pushupBird._debug` has `render`, `step(dt)`, `setState`, `addPipe`

@@ -385,7 +385,7 @@
   // ~40% more time a frame, so it's only on when it's shown, and a phone that can't keep up goes back to the camera window.
   const cut = { on: false, off: /[?&]cut=0/.test(location.search), ms: 0, n: 0, v: 0, at: 0, img: null, mask: null, cx: 0.5, foot: 0.95, tall: 3.25, top: null, bw: 0, t: 0, fit: 0, fits: false };
   const CUT_SLOW_MS = 60;
-  const cutWanted = () => v3.want && !v3.failed && !cut.off && !duel.on && H > W;
+  const cutWanted = () => v3.want && !v3.failed && !cut.off && !duel.on && !MODES[mode].hold && H > W;   // plank shows the whole camera picture
   function tuneCutout() {
     if (state === 'playing' || state === 'countdown') return;   // switching restarts the tracker
     if (cut.on && cut.n > 60 && cut.ms > CUT_SLOW_MS && !/[?&]cut=1/.test(location.search)) cut.off = true;
@@ -743,7 +743,7 @@
   // follow them smoothly. Runs every frame (render), so it has settled before a recording starts.
   // Landmarks are in mirrored display coordinates (selfieMode), as is clipFrame.
   function trackClipFrame() {
-    const pts = performance.now() - tracking.lastSeen < 600 ? tracking.pts : [];
+    const pts = performance.now() - tracking.lastSeen < 600 && !(v3.clean && MODES[mode].hold) ? tracking.pts : [];   // 3D plank: head to feet, no zoom on the hips
     let tcx = 0.5, tcw = 1;
     if (pts.length === 2) { tcx = (pts[0].x + pts[1].x) / 2; tcw = Math.min(1, Math.max(0.55, Math.abs(pts[0].x - pts[1].x) * 1.9)); }
     else if (pts.length === 1) { tcx = pts[0].x; tcw = clipFrame.cw; }
@@ -2724,7 +2724,7 @@
   }
   // Everything drawn for one frame, at the current W/H/ctx; `video` draws the camera layer.
   function renderScene(video) {
-    if (view3dShown()) { renderScene3D(); return; }
+    if (view3dShown()) { if (MODES[mode].hold) renderRoom3D(video); else renderScene3D(); return; }
     ctx.save();
     if (fx.shake > 0) {
       const mag = 16 * unit * fx.shake * fx.shake;
@@ -2760,7 +2760,7 @@
   const v3 = { want: V3_AVAILABLE && (localStorage.getItem(VIEW_KEY) === '3d'), api: null, loading: null, failed: false, clean: false, ms: 0, n: 0, was: 0, fixed: false, at: { x: 0, y: 0 } };
   function load3D() {
     if (v3.api || v3.loading || v3.failed) return;
-    v3.loading = import('./view3d.js?v=20261230d').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
+    v3.loading = import('./view3d.js?v=20261231a').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
         // Phones may take the graphics memory back (app in the background): 2D carries on until 3D is rebuilt.
         api.canvas.addEventListener('webglcontextlost', () => { if (v3.api === api) { v3.api = null; setTimeout(() => { if (v3.want) load3D(); }, 800); } }, { once: true });
         if (/[?&]q3=\d/.test(location.search)) { api.setQuality(+location.search.match(/q3=(\d)/)[1]); v3.fixed = true; } })
@@ -2809,6 +2809,27 @@
     // Sparks and "+1"s belong to the bird, which sits elsewhere on screen in this view.
     const full = canvas.width, ax = clipPass ? (v3.at.x / full * cv.width - x0) / span * W : v3.at.x, ay = v3.at.y / canvas.height * wh;
     drawFx(ax - bird.x, ay - bird.y);
+    drawHUD();
+    if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${0.7 * fx.flash})`; ctx.fillRect(0, 0, W, H); }
+    ctx.save(); ctx.globalAlpha = 0.9; text('flappyreps.com', W > H ? 20 * unit : W / 2, H - 20 * unit, 10 * unit, { align: W > H ? 'left' : 'center' }); ctx.restore();
+  }
+  // Plank in 3D (2026-12-31, the user's pick of two mock-ups): set up like 2D, the player's own room across the whole
+  // screen with the 3D bird and pipes in front. On an island in the corner a planking body was tiny and cut off.
+  function renderRoom3D(video) {
+    const at = v3.api.renderSide({ W, H, unit, now: performance.now() / 1000, dist: groundX, x: bird.x, y: bird.y, vy: bird.vy, state, stage: stateTimer / 1000, pipes, look: skinId, heat: 0, ghostY: ghostHeight(), ground: groundTop() });
+    ctx.save();
+    if (fx.shake > 0) { const m = 16 * unit * fx.shake * fx.shake; ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m); }
+    video();
+    drawTrackingGuide();
+    for (const p of pipes) {                 // soft shadow on the room, right of each pipe
+      const x = p.x + p.w * 0.9, g = ctx.createLinearGradient(x, 0, x + 26 * unit, 0); g.addColorStop(0, 'rgba(0,0,0,0.36)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(x, 0, 26 * unit, p.top); ctx.fillRect(x, p.bottom, 26 * unit, H - p.bottom);
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(v3.api.canvas, 0, at.y, at.w, at.h, 0, 0, W, H);
+    ctx.restore();
+    if (state === 'over') { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(0, 0, W, H); }
+    drawFx();
     drawHUD();
     if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${0.7 * fx.flash})`; ctx.fillRect(0, 0, W, H); }
     ctx.save(); ctx.globalAlpha = 0.9; text('flappyreps.com', W > H ? 20 * unit : W / 2, H - 20 * unit, 10 * unit, { align: W > H ? 'left' : 'center' }); ctx.restore();
