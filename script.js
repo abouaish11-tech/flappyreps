@@ -250,9 +250,13 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && audio && audio.state === 'suspended') audio.resume(); });
 
   // ---------- Sizing ----------
+  // Everything is laid out in game units (short side 720); `res` is how many real pixels each one gets. 2D stays at 1, the
+  // 3D look asks for more, so it's sharp on screen and in the clip while speeds and distances stay the same.
+  let res = 1;
+  function setRes(k) { res = k; canvas.width = Math.round(W * res); canvas.height = Math.round(H * res); canvas.getContext('2d').setTransform(res, 0, 0, res, 0, 0); }
   function resize(w, h) {
     W = w; H = h;
-    canvas.width = W; canvas.height = H;
+    setRes(res);
     canvas.style.setProperty('--ar', String(W / H));
     unit = Math.min(W, H) / 720;
     bird.x = W * (tune.birdX ?? BIRD_X_FRAC);
@@ -388,6 +392,7 @@
   const cutWanted = () => v3.want && !v3.failed && !cut.off && !duel.on && (H > W || !!MODES[mode].hold);
   function tuneCutout() {
     if (state === 'playing' || state === 'countdown') return;   // switching restarts the tracker
+    if (cut.on && cut.n > 60 && cut.ms > CUT_SLOW_MS && v3.api && v3.api.size > 1) { while (v3.api.size > 1) v3.api.setQuality(v3.api.quality + 1); cut.n = 0; return; }   // first give the tracker room with a smaller picture
     if (cut.on && cut.n > 60 && cut.ms > CUT_SLOW_MS && !/[?&]cut=1/.test(location.search)) cut.off = true;
     const want = cutWanted();
     if (want === cut.on) return;
@@ -402,7 +407,7 @@
     const src = res.image, m = res.segmentationMask;
     if (!src || !m || !lm) return;
     if (!cut.img) { cut.img = document.createElement('canvas'); cut.mask = document.createElement('canvas'); }
-    const k = Math.min(1, 800 / Math.max(src.width, src.height)), w = Math.round(src.width * k), h = Math.round(src.height * k), mw = w >> 1, mh = h >> 1;
+    const k = Math.min(1, 1280 / Math.max(src.width, src.height)), w = Math.round(src.width * k), h = Math.round(src.height * k), mk = Math.min(1, 400 / Math.max(w, h)), mw = Math.round(w * mk), mh = Math.round(h * mk);
     if (cut.img.width !== w || cut.img.height !== h) { cut.img.width = w; cut.img.height = h; cut.mask.width = mw; cut.mask.height = mh; }
     cut.img.getContext('2d').drawImage(src, 0, 0, w, h);
     const g = cut.mask.getContext('2d'); g.clearRect(0, 0, mw, mh); g.drawImage(m, 0, 0, mw, mh);
@@ -697,11 +702,12 @@
   const IS_APPLE = navigator.vendor === 'Apple Computer, Inc.';
   const WC_POSSIBLE = typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
   const WC_WANTED = REC_FORCE === 'wc' || (REC_FORCE !== 'mr' && IS_APPLE);
-  const WC_CODEC = 'avc1.42002a';  // H.264 baseline, level 4.2 (fits up to 1080p)
+  let wcCodec = 'avc1.42002a';     // H.264 baseline, level 4.2 (fits up to 1080p); high profile (sharper at the same size) where the phone has it
   const WC_MUXER_SRC = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js';
   let wcReady = false, wc = null;
   if (WC_POSSIBLE && WC_WANTED) {
-    VideoEncoder.isConfigSupported({ codec: WC_CODEC, width: 720, height: 1280, bitrate: 4_000_000, framerate: REC_FPS })
+    VideoEncoder.isConfigSupported({ codec: 'avc1.64002a', width: 1080, height: 1920, bitrate: 10_000_000, framerate: REC_FPS }).then((r) => { if (r.supported) wcCodec = 'avc1.64002a'; }).catch(() => {});
+    VideoEncoder.isConfigSupported({ codec: wcCodec, width: 720, height: 1280, bitrate: 4_000_000, framerate: REC_FPS })
       .then((r) => r.supported && (window.Mp4Muxer ? null : new Promise((ok, bad) => {
         const sc = document.createElement('script'); sc.src = WC_MUXER_SRC; sc.onload = ok; sc.onerror = bad; document.head.appendChild(sc);
       })).then(() => { wcReady = !!window.Mp4Muxer; }))
@@ -715,7 +721,7 @@
   })();
   const recExt = () => (recMime && recMime.startsWith('video/mp4') ? 'mp4' : 'webm');
 
-  // Clips are always 9:16 portrait (720x1280) so they fill a TikTok / Reels screen. A portrait game
+  // Clips are always 9:16 portrait (720x1280 in 2D, 1080x1920 in 3D) so they fill a TikTok / Reels screen. A portrait game
   // is copied straight in. A landscape game (laptop camera) is drawn a second time as a native
   // portrait game (renderClipPortrait): pipes, bird and ground use the full 9:16 height, and the
   // camera is shown at full width (both shoulders stay in) with its top and bottom edges fading
@@ -723,6 +729,13 @@
   const CLIP_W = 720, CLIP_H = 1280;
   const clipCv = document.createElement('canvas'); clipCv.width = CLIP_W; clipCv.height = CLIP_H;
   const clipCtx = clipCv.getContext('2d');
+  let clipRes = 1;                       // real pixels per clip unit, set before each recording: 1080x1920 while 3D is drawn that large
+  function setClipRes() {
+    const k = view3dShown() && v3.api.size > 1 ? 1.5 : 1;
+    if (k !== clipRes) { clipRes = k; clipCv.width = CLIP_W * k; clipCv.height = CLIP_H * k; }
+    clipCtx.setTransform(k, 0, 0, k, 0, 0);
+  }
+  const clipBits = () => (clipRes > 1 ? 10_000_000 : 4_000_000);
   const blurCv = document.createElement('canvas'); blurCv.width = 18; blurCv.height = 32;
   const bandCv = document.createElement('canvas');
   let clipPass = false, lastCompose = 0;
@@ -837,6 +850,7 @@
   function startRecording() {
     if (!canRecord || tune.raw) return;
     stopRecording(true);
+    setClipRes();
     if (wcReady) { startWebCodecs(); return; }
     if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) return;
     try {
@@ -852,7 +866,7 @@
         }
       }
       recChunks = [];
-      recorder = new MediaRecorder(recStream, recMime ? { mimeType: recMime, videoBitsPerSecond: 4_000_000 } : undefined);
+      recorder = new MediaRecorder(recStream, recMime ? { mimeType: recMime, videoBitsPerSecond: clipBits() } : undefined);
       const chunks = recChunks; recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
       recorder.start();                               // one blob at stop; Safari mangles timesliced MP4 chunks
       recStarted();
@@ -860,7 +874,7 @@
   }
   function startWebCodecs() {
     try {
-      const w = CLIP_W, h = CLIP_H;
+      const w = clipCv.width, h = clipCv.height;
       const target = new Mp4Muxer.ArrayBufferTarget();
       const muxer = new Mp4Muxer.Muxer({ target, video: { codec: 'avc', width: w, height: h, frameRate: REC_FPS }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
       const rec = { muxer, target, w, h, next: 0, n: 0, failed: false, enc: null };
@@ -875,7 +889,7 @@
         },
         error: (e) => wcFailed(rec, e),
       });
-      rec.enc.configure({ codec: WC_CODEC, width: w, height: h, bitrate: 4_000_000, framerate: REC_FPS, avc: { format: 'avc' } });
+      rec.enc.configure({ codec: clipRes > 1 ? wcCodec : 'avc1.42002a', width: w, height: h, bitrate: clipBits(), framerate: REC_FPS, avc: { format: 'avc' } });
       wc = rec;
       recStarted();
     } catch (err) { console.warn('webcodecs recording failed', err); wc = null; }
@@ -2272,14 +2286,6 @@
       ctx.restore();
       ctx.save(); ctx.globalAlpha = see;
       if (daily.on) text(`DAILY ${todayLabel()}${ghost ? ' · BEST ' + ghost.score : ''}`, W / 2, H * 0.12 + 44 * unit, 9 * unit, { fill: '#4fc3f7' });
-      if (!MODES[mode].hold) {
-        if (run.reps > 0 && v3.clean) {
-          const s = `${run.reps} REP${run.reps === 1 ? '' : 'S'}`, y = H * 0.12 + (daily.on ? 106 : 82) * unit;
-          ctx.font = SANS(800, 32 * unit); const w = ctx.measureText(s).width + 48 * unit;
-          rrect(W / 2 - w / 2, y - 29 * unit, w, 58 * unit, 29 * unit); ctx.fillStyle = '#ffd21f'; ctx.fill();
-          ctx.fillStyle = '#1b2030'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, W / 2, y + unit);
-        } else if (run.reps > 0) text(`${run.reps} REPS`, W / 2, H * 0.12 + (daily.on ? 66 : 48) * unit, 10 * unit);
-      }
       ctx.restore();
       if (!MODES[mode].hold && !v3.clean) drawThermo();   // 3D has the height bar there
       return;
@@ -2323,26 +2329,11 @@
       return;
     }
     if (state === 'over') {
-      // Stats card: also the last two seconds of every shared clip, so it carries the URL.
-      const hold = !!MODES[mode].hold;
-      const lines = [];
-      if (!hold && run.reps > 0) lines.push(`${run.reps} REPS · ${run.full} FULL RANGE`);
-      if (!hold && run.reps >= 6) lines.push(run.tiredAt !== null ? `OVERHEATED AT REP ${run.tiredAt}` : 'NEVER OVERHEATED');
-      if (run.peakHeat > 0) lines.push(`PEAK: ${HEAT_NAMES[run.peakHeat].replace('!', '')}`);
-      if (daily.on) lines.push(`DAILY ${todayLabel()} · TODAY'S BEST ${fmtScore(mode, dailyBest())}`);
-      const pw = Math.min(W * 0.9, 560 * unit), lh = 28 * unit, ph = 132 * unit + lines.length * lh + 36 * unit;
-      const px0 = W / 2 - pw / 2, py0 = H * 0.14;
-      text('GAME OVER', W / 2, py0 - 34 * unit, 30 * unit, { fill: '#f6c948' });
-      panel(px0, py0, pw, ph);
-      const ink = v3.clean ? { fill: '#ffffff' } : { fill: '#3d1c12', stroke: '#ded895' }, red = v3.clean ? '#ffd23f' : '#e0432b';
-      text(MODES[mode].label, W / 2, py0 + 24 * unit, small, { fill: red });
-      text(fmtScore(mode, score), W / 2, py0 + 60 * unit, mid, ink);
-      const tag = lastRank === 1 && score > 0 ? 'NEW #1!' : lastRank > 0 ? `#${lastRank} ALL-TIME` : 'BEST ' + fmtScore(mode, best);
-      text(tag, W / 2, py0 + 94 * unit, 11 * unit, ink);
-      lines.forEach((l, i) => text(l, W / 2, py0 + 128 * unit + i * lh, Math.min(12 * unit, (pw - 30 * unit) / (l.length * 1.02)), ink));
-      text('PLAY AT FLAPPYREPS.COM', W / 2, py0 + ph - 20 * unit, 12 * unit, { fill: red, stroke: '#ded895' });
-      const left = Math.max(0, Math.ceil((OVER_MS - stateTimer) / 1000));
-      text(`NEXT RUN IN ${left}s · TAP TO GO NOW`, W / 2, py0 + ph + 26 * unit, 9 * unit, { fill: '#fff' });
+      // Also the last two seconds of every shared clip, so it carries the URL. Just the score (2026-12-31, the user's ask: no card of numbers).
+      const left = Math.max(0, Math.ceil((OVER_MS - stateTimer) / 1000)), y0 = H * 0.13;
+      text('GAME OVER', W / 2, y0, 34 * unit, { fill: '#f6c948' });
+      text(fmtScore(mode, score), W / 2, y0 + 92 * unit, 84 * unit);
+      text('PLAY AT FLAPPYREPS.COM', W / 2, y0 + 172 * unit, 14 * unit, { fill: '#f6c948' });
       if (againTimer) againTimer.textContent = `auto in ${left}s`;
       return;
     }
@@ -2726,6 +2717,7 @@
   }
   // Everything drawn for one frame, at the current W/H/ctx; `video` draws the camera layer.
   function renderScene(video) {
+    if (!clipPass) { const k = view3dShown() ? Math.max(1, v3.api.size) : 1; if (k !== res) setRes(k); }
     if (view3dShown()) { if (MODES[mode].hold) renderPlank3D(video); else renderScene3D(); return; }
     ctx.save();
     if (fx.shake > 0) {
@@ -2762,7 +2754,7 @@
   const v3 = { sky: false, want: V3_AVAILABLE && (localStorage.getItem(VIEW_KEY) === '3d'), api: null, loading: null, failed: false, clean: false, ms: 0, n: 0, was: 0, fixed: false, at: { x: 0, y: 0 } };
   function load3D() {
     if (v3.api || v3.loading || v3.failed) return;
-    v3.loading = import('./view3d.js?v=20261231b').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
+    v3.loading = import('./view3d.js?v=20261231c').then((m) => m.create(W, H)).then((api) => { v3.api = api; 
         // Phones may take the graphics memory back (app in the background): 2D carries on until 3D is rebuilt.
         api.canvas.addEventListener('webglcontextlost', () => { if (v3.api === api) { v3.api = null; setTimeout(() => { if (v3.want) load3D(); }, 800); } }, { once: true });
         if (/[?&]q3=\d/.test(location.search)) { api.setQuality(+location.search.match(/q3=(\d)/)[1]); v3.fixed = true; } })
@@ -2785,12 +2777,12 @@
   // Slow phone: draw the 3D smaller (then without shadows) until it keeps up. A step that doesn't help is undone
   // and that's the end of it: iPhones in Low Power Mode cap every page at 30 fps, however little it draws.
   function tune3D(dtMs) {
-    if (v3.fixed || !v3.clean || document.hidden || state !== 'playing' || dtMs > 250) { v3.ms = v3.n = 0; return; }
+    if (v3.fixed || !v3.clean || document.hidden || (state !== 'playing' && state !== 'countdown') || dtMs > 250) { v3.ms = v3.n = 0; return; }
     v3.ms += dtMs; v3.n++;
     if (v3.ms < 1500) return;
     const avg = v3.ms / v3.n; v3.ms = v3.n = 0;
     if (v3.was && avg > v3.was * 0.93) { v3.api.setQuality(v3.api.quality - 1); v3.fixed = true; return; }
-    v3.was = avg > 22 && v3.api.quality < v3.api.lowest ? avg : 0;
+    v3.was = avg > (v3.api.size > 1 ? 26 : 22) && v3.api.quality < v3.api.lowest ? avg : 0;
     if (v3.was) v3.api.setQuality(v3.api.quality + 1);
   }
   function renderScene3D() {
@@ -2801,7 +2793,8 @@
     ctx.imageSmoothingEnabled = true;
     // A laptop's clip: the player across the full width at the bottom, a span of the picture around the bird above.
     const me = clipPass ? camPicture() : null, wh = me ? H - Math.round(W * me.vh / me.vw) : H;
-    const span = clipPass ? cv.height * W / wh : cv.width, x0 = Math.min(cv.width - span, Math.max(0, v3.at.x / canvas.width * cv.width - span * 0.3));
+    const span = clipPass ? cv.height * W / wh : cv.width, x0 = Math.min(cv.width - span, Math.max(0, v3.at.x * res / canvas.width * cv.width - span * 0.3));
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, wh);   // smoothed leaf edges leave the picture a touch see-through: nothing may shine through
     ctx.drawImage(cv, x0, 0, span, cv.height, 0, 0, W, wh);
     ctx.restore();
     drawOverheatHaze();
@@ -2809,7 +2802,7 @@
     drawCamWindow();
     drawHeightBar();
     // Sparks and "+1"s belong to the bird, which sits elsewhere on screen in this view.
-    const full = canvas.width, ax = clipPass ? (v3.at.x / full * cv.width - x0) / span * W : v3.at.x, ay = v3.at.y / canvas.height * wh;
+    const full = canvas.width / res, ax = clipPass ? (v3.at.x / full * cv.width - x0) / span * W : v3.at.x, ay = v3.at.y * res / canvas.height * wh;
     drawFx(ax - bird.x, ay - bird.y);
     drawHUD();
     if (fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${0.7 * fx.flash})`; ctx.fillRect(0, 0, W, H); }
@@ -2829,6 +2822,7 @@
       ctx.fillStyle = g; ctx.fillRect(x, 0, 26 * unit, p.top); ctx.fillRect(x, p.bottom, 26 * unit, H - p.bottom);
     }
     ctx.imageSmoothingEnabled = true;
+    if (v3.sky) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
     ctx.drawImage(v3.api.canvas, 0, at.y, at.w, at.h, 0, 0, W, H);
     ctx.restore();
     if (v3.sky && state === 'ready') drawTrackingGuide();

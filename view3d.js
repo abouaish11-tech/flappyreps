@@ -26,7 +26,7 @@ const pathX = (z) => Math.sin(z * Math.PI * 4 / LEN) * 1.5;
 const VIEW = { port: { fov: 58, shift: 0.29, back: 10.5, side: 2.8 }, land: { fov: 46, shift: 0.23, back: 6.6, side: 3.7 },
   mid: { shift: 0.25, up: 0.1, x: 0, y: -0.7 } };   // push-ups on a phone: the player in the middle (x, y of their island on screen), bird and pipes moved up above them
 const SIDE = 3.7;                        // room the right-hand islands leave for the camera
-const HAZE = '#bfe0f2';
+const HAZE = '#b4dcf5';
 
 function canvasTex(w, h, draw, srgb = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -59,22 +59,22 @@ function detail(mat, noiseT, color, bump, key) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vWn;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz; vWn=mat3(modelMatrix)*normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vWp; varying vec3 vWn; uniform sampler2D nT; vec4 tN1, tN2;
+varying vec3 vWp; varying vec3 vWn; uniform sampler2D nT; vec4 tN1, tN2, tN3; float near3;
 vec4 tri(vec3 p, vec3 w){ return texture2D(nT,p.zy)*w.x+texture2D(nT,p.xz)*w.y+texture2D(nT,p.xy)*w.z; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-{ vec3 wn=normalize(vWn), w=abs(wn); w*=w; w/=w.x+w.y+w.z; tN1=tri(vWp*.085,w); tN2=tri(vWp*.33,w); vec4 n1=tN1,n2=tN2; ${color} }`)
+{ vec3 wn=normalize(vWn), w=abs(wn); w*=w; w/=w.x+w.y+w.z; tN1=tri(vWp*.085,w); tN2=tri(vWp*.33,w); near3=smoothstep(26.,7.,vViewPosition.z); tN3=near3>0.?tri(vWp*1.45,w):vec4(.5); vec4 n1=tN1,n2=tN2,n3=mix(vec4(.5),tN3,near3); ${color} }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{ float bh=(tN2.r+tN1.g*1.5)*${bump}; vec3 sx=dFdx(vViewPosition), sy=dFdy(vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float det=dot(sx,r1); normal=normalize(abs(det)*normal+sign(det)*(dFdx(bh)*r1+dFdy(bh)*r2)); }`);
+{ float bh=(tN2.r+tN1.g*1.5+mix(.5,tN3.r,near3)*.3)*${bump}; vec3 sx=dFdx(vViewPosition), sy=dFdy(vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float det=dot(sx,r1); normal=normalize(abs(det)*normal+sign(det)*(dFdx(bh)*r1+dFdy(bh)*r2)); }`);
   };
   mat.customProgramCacheKey = () => key; return mat;
 }
 const LAND = `float cr=smoothstep(.40,.47,n1.b); vec3 rock=mix(vec3(.17,.115,.08),vec3(.60,.47,.35),n1.r*.75+n2.g*.5)*mix(.55,1.,cr); rock=mix(rock,vec3(.44,.38,.34),smoothstep(.45,.6,n1.a)*.6);
-vec3 gr=mix(vec3(.07,.16,.016),vec3(.26,.41,.06),n2.g*.8+.4*n1.a); diffuseColor.rgb=mix(rock,gr,smoothstep(.34,.62,wn.y+(n2.a-.5)*.6));`;
+rock*=.62+.76*n3.r; vec3 gr=mix(vec3(.07,.16,.016),vec3(.26,.41,.06),n2.g*.8+.4*n1.a)*(.6+.8*n3.g); diffuseColor.rgb=mix(rock,gr,smoothstep(.34,.62,wn.y+(n2.a-.5)*.6+(n3.b-.5)*.3));`;
 const PIPE = 'diffuseColor.rgb*=mix(.74,1.16,n1.r)*mix(1.,.72,smoothstep(.56,.7,n2.g)*.6);';
 
 // Grassy dome on top, ragged rock below, centred on (X, Y, Z).
-function island(X, Y, Z, R, depth, seed, A = 34) {
-  const D = 5, B = 12, pos = [], idx = [];
+function island(X, Y, Z, R, depth, seed, A = 48) {
+  const D = 6, B = 16, pos = [], idx = [];
   const rad = (a) => R * (0.74 + 0.52 * fbm(Math.cos(a) * 1.3 + seed * 7.1 + 40, Math.sin(a) * 1.3 + 40, 4));
   const dome = (k, a) => R * 0.13 * (1 - k * k) + (fbm(Math.cos(a) * k * R * 0.5 + seed + 30, Math.sin(a) * k * R * 0.5 + 30, 3) - 0.5) * R * 0.16 * (1 - k ** 6);
   for (let j = 0; j <= D + B; j++) for (let i = 0; i <= A; i++) {
@@ -108,7 +108,8 @@ function featherTex(long) {
 function makeBird(look, texS, texL, ghost) {
   const [cBody, cBelly, cWing, cTip, cBeak, hat, cHat] = LOOKS[look] || LOOKS.classic, bird = new T.Group(), r = rng(42), V = T.Vector3, own = [];
   const mk = (M, o) => { const m = new M({ ...o, ...(ghost ? { transparent: true, opacity: 0.42 } : {}) }); own.push(m); return m; };
-  const mS = mk(T.MeshLambertMaterial, { map: texS, alphaTest: ghost ? 0.18 : 0.45, side: T.DoubleSide }), mL = mk(T.MeshLambertMaterial, { map: texL, alphaTest: ghost ? 0.18 : 0.45, side: T.DoubleSide, vertexColors: true });
+  const mS = mk(T.MeshLambertMaterial, { map: texS, alphaTest: ghost ? 0.18 : 0.38, alphaToCoverage: !ghost, side: T.DoubleSide }), mL = mk(T.MeshLambertMaterial, { map: texL, alphaTest: ghost ? 0.18 : 0.38, alphaToCoverage: !ghost, side: T.DoubleSide, vertexColors: true });
+  if (cBody === '#ffc21a') for (const m of [mS, mL]) m.color.setRGB(1.05, 1.62, 1.5);   // the warm sun turns the yellow bird orange
   // Feathers are lit as one soft body, the same from both sides, or their undersides go black.
   for (const m of [mS, mL]) { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', 'normal=normalize(normalize(vNormal)*.9+(viewMatrix*vec4(.35,.8,.3,0.)).xyz*.5);'); }; m.customProgramCacheKey = () => 'feather'; }
   const HEAD = new V(0, 0.55, 0.8).normalize(), RUMP = new V(0, 0.1, -1), EYE = [1, -1].map((s) => new V(0.62 * s, 0.42, 0.66).normalize()), BEAK = new V(0, 0.02, 1).normalize();
@@ -167,8 +168,9 @@ function pipeGeo() {                     // mouth at y = 0, body running down
 export async function create(W, H) {
   T = T || await import(THREE_URL);
   const V = T.Vector3, canvas = document.createElement('canvas'), R = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  R.setPixelRatio(1); R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.0; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
-  const scene = new T.Scene(), cam = new T.PerspectiveCamera(64, W / H, 0.1, 600), sunDir = new V(0.62, 0.66, 0.42).normalize(), r = rng(23); scene.fog = new T.FogExp2(HAZE, 0.0092);
+  R.setPixelRatio(1); R.toneMapping = T.NeutralToneMapping; R.toneMappingExposure = 0.96;   // keeps colours full (ACES greyed the sky and the grass)
+  R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(64, W / H, 0.1, 600), sunDir = new V(0.62, 0.66, 0.42).normalize(), r = rng(23); scene.fog = new T.FogExp2(HAZE, 0.0078);
 
   // One tileable noise picture feeds every surface.
   const nT = pixels(256, (x, y) => { const u = x / 256, v = y / 256; return [fbm(u * 8, v * 8, 4, 8) * 255, fbm(u * 13 + 13 * 3, v * 13, 4, 13) * 255, fbm(u * 6 + 6 * 9, v * 6 + 6 * 5, 5, 6) * 255, fbm(u * 5 + 5 * 17, v * 5 + 5 * 3, 4, 5) * 255]; }, false); await breathe();
@@ -180,22 +182,27 @@ export async function create(W, H) {
   const es = new T.Scene(); es.add(new T.Mesh(new T.SphereGeometry(50, 32, 24), skyM));
   const cube = new T.WebGLCubeRenderTarget(512, { type: T.HalfFloatType, generateMipmaps: false }); new T.CubeCamera(0.1, 100, cube).update(R, es); scene.background = cube.texture;
   const pm = new T.PMREMGenerator(R); scene.environment = pm.fromCubemap(cube.texture).texture; scene.environmentIntensity = 0.7; pm.dispose(); await breathe();
-  const sun = new T.DirectionalLight('#ffe6b8', 4.4); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.001; sun.shadow.normalBias = 0.06; Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 18, bottom: -16, near: 1, far: 90 });
+  const sun = new T.DirectionalLight('#ffe6b8', 4.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.001; sun.shadow.normalBias = 0.11; Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 18, bottom: -16, near: 1, far: 90 });
   scene.add(sun, sun.target, new T.HemisphereLight('#cfe8ff', '#a8a888', 1.9));
 
   // Shared pictures and materials.
   const leafT = cutTex(256, 256, (g, w) => { const z = rng(80); for (let k = 0; k < 95; k++) { const a = z() * 6.283, d = Math.sqrt(z()) * w * 0.38, L = w * (0.08 + 0.05 * z()), li = 30 + 34 * (k / 95) + 10 * z(); g.save(); g.translate(w / 2 + Math.cos(a) * d, w / 2 + Math.sin(a) * d); g.rotate(a + (z() - 0.5) * 1.8); g.fillStyle = `hsl(${80 + 16 * (z() - 0.5)} 62% ${li}%)`; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * 0.5, -L * 0.48, L * 1.1, 0); g.quadraticCurveTo(L * 0.5, L * 0.48, 0, 0); g.fill(); g.restore(); } });
   const pinkT = cutTex(256, 256, (g, w) => { const z = rng(8); for (let k = 0; k < 120; k++) { const a = z() * 6.283, d = Math.sqrt(z()) * w * 0.4, x = w / 2 + Math.cos(a) * d, y = w / 2 + Math.sin(a) * d, s = 9 + 6 * z(); g.fillStyle = `hsl(${338 + 14 * z()} 88% ${72 + 20 * z()}%)`; for (let e = 0; e < 5; e++) { const t = e * 1.257 + a; g.beginPath(); g.arc(x + Math.cos(t) * s * 0.55, y + Math.sin(t) * s * 0.55, s * 0.5, 0, 6.3); g.fill(); } g.fillStyle = '#ffe9a8'; g.beginPath(); g.arc(x, y, s * 0.22, 0, 6.3); g.fill(); } });
   const petalT = cutTex(64, 64, (g) => { g.translate(32, 32); for (let k = 0; k < 6; k++) { g.rotate(Math.PI / 3); g.fillStyle = '#fff'; g.beginPath(); g.ellipse(0, -17, 9, 14, 0, 0, 6.3); g.fill(); } g.fillStyle = '#ffd23a'; g.beginPath(); g.arc(0, 0, 7, 0, 6.3); g.fill(); });
-  const cloudT = (() => { const N = 128, D = new Float32Array(N * N), z = rng(5), puffs = Array.from({ length: 13 }, () => { const a = z() * 2 - 1; return [0.5 + a * 0.32, 0.6 - 0.2 * (1 - a * a) * z(), 0.09 + 0.12 * (1 - Math.abs(a)) * (0.5 + z() * 0.6)]; });
+  const cloudT = (() => { const N = 192, Z = N / 128, D = new Float32Array(N * N), z = rng(5), puffs = Array.from({ length: 13 }, () => { const a = z() * 2 - 1; return [0.5 + a * 0.32, 0.6 - 0.2 * (1 - a * a) * z(), 0.09 + 0.12 * (1 - Math.abs(a)) * (0.5 + z() * 0.6)]; });
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N, v = y / N; let d = 0; for (const [px, py, pr] of puffs) d = Math.max(d, 1 - Math.hypot(u - px, (v - py) * 1.15) / pr); d += (fbm(u * 9 + 15, v * 9, 4) - 0.52) * 1.25; D[y * N + x] = d * smooth(0.86, 0.68, v) * smooth(0, 0.1, Math.min(u, 1 - u, v, 1 - v)); }
     const at = (x, y) => D[clamp(y, 0, N - 1) * N + clamp(x, 0, N - 1)];
-    return pixels(N, (x, y) => { let o = 0; for (let s = 1; s <= 6; s++) o += clamp(at(x + s * 2, Math.round(y - s * 2.5)) * 1.3); const L = clamp(1.08 - o * 0.115 + (0.55 - y / N) * 0.35); return [lerp(146, 255, L), lerp(174, 252, L), lerp(208, 246, L), smooth(0.02, 0.34, at(x, y)) * 255]; }); })(); await breathe();
+    return pixels(N, (x, y) => { let o = 0; for (let s = 1; s <= 6; s++) o += clamp(at(Math.round(x + s * 2 * Z), Math.round(y - s * 2.5 * Z)) * 1.3); const L = clamp(1.08 - o * 0.115 + (0.55 - y / N) * 0.35); return [lerp(146, 255, L), lerp(174, 252, L), lerp(208, 246, L), smooth(0.02, 0.34, at(x, y)) * 255]; }); })(); await breathe();
   // The sea of clouds below: a tileable picture of billows lit from one side.
   const seaT = (() => { const N = 256, D = new Float32Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N * 5, v = y / N * 5, b = 1 - Math.abs(fbm(u, v, 4, 5) * 2 - 1); D[y * N + x] = 0.6 * b + 0.4 * fbm(u + 5, v + 10, 4, 5); } const at = (x, y) => D[((y + N) % N) * N + ((x + N) % N)]; const t = pixels(N, (x, y) => { const L = clamp(0.62 + (at(x, y) - at(x + 5, y - 5)) * 2.6 + (at(x, y) - 0.62) * 1.3); return [lerp(150, 255, L), lerp(186, 253, L), lerp(222, 250, L), 255]; }); t.anisotropy = 8; return t; })(); await breathe();
 
   const landM = detail(new T.MeshLambertMaterial({ side: T.DoubleSide }), nT, LAND, '.16', 'land'), barkM = new T.MeshLambertMaterial({ color: '#6b4a33' });
-  const leafM = new T.MeshLambertMaterial({ map: leafT, alphaTest: 0.42, side: T.DoubleSide }), pinkM = new T.MeshLambertMaterial({ map: pinkT, alphaTest: 0.42, side: T.DoubleSide }), grassM = new T.MeshLambertMaterial({ side: T.DoubleSide }), flowerM = new T.MeshLambertMaterial({ map: petalT, alphaTest: 0.5, side: T.DoubleSide });
+  const leafM = new T.MeshLambertMaterial({ map: leafT, alphaTest: 0.36, alphaToCoverage: true, side: T.DoubleSide }), pinkM = new T.MeshLambertMaterial({ map: pinkT, alphaTest: 0.36, alphaToCoverage: true, side: T.DoubleSide }), grassM = new T.MeshLambertMaterial({ side: T.DoubleSide }), flowerM = new T.MeshLambertMaterial({ map: petalT, alphaTest: 0.42, alphaToCoverage: true, side: T.DoubleSide });
+  // Grass is lit like the ground it grows from (blades seen from behind went black), dark at the root, light at the tip.
+  grassM.onBeforeCompile = (o) => {
+    o.vertexShader = o.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTip;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTip=position.y;');
+    o.fragmentShader = o.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTip;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=mix(vec3(.62,.66,.6),vec3(1.5,1.4,1.15),vTip);').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz*1.6+normal*.55);');
+  }; grassM.customProgramCacheKey = () => 'grass';
   const fallM = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { t: { value: 0 }, nT: { value: nT } }, vertexShader: 'varying vec2 u; varying float z; void main(){ u=uv; vec4 p=modelViewMatrix*vec4(position,1.); z=-p.z; gl_Position=projectionMatrix*p; }',
     fragmentShader: 'varying vec2 u; varying float z; uniform float t; uniform sampler2D nT; void main(){ float s=texture2D(nT,vec2(u.x*1.1,u.y*.35+t*.22)).r, f=texture2D(nT,vec2(u.x*2.3,u.y*.6+t*.36)).g, w=.16*u.y; float e=smoothstep(0.,.22,u.x-w+.2*(s-.5))*smoothstep(1.,.78,u.x+w+.2*(f-.5)); float a=e*(.45+.75*smoothstep(.36,.6,s*.6+f*.4))*smoothstep(0.,.55,u.y+.25*(s-.5)); vec3 c=mix(vec3(.52,.76,.86),vec3(1.),smoothstep(.34,.58,s*.5+f*.5)); c=mix(c,vec3(.76,.88,.95),1.-exp(-z*.008)); gl_FragColor=vec4(c,clamp(a,0.,.95));\n#include <colorspace_fragment>\n}' });
   const cloudM = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { m: { value: cloudT } }, vertexShader: 'varying vec2 u; varying float z; varying float h; void main(){ u=uv; vec4 q=modelMatrix*instanceMatrix*vec4(position,1.), p=viewMatrix*q; h=q.y; z=-p.z; gl_Position=projectionMatrix*p; }',
@@ -205,6 +212,7 @@ export async function create(W, H) {
   const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), C = new T.Color(), F = new V(0, 0, 1), card = new T.PlaneGeometry(1, 1);
   const blade = new T.BufferGeometry(); blade.setAttribute('position', new T.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0, 1, 0.25], 3)); blade.setAttribute('normal', new T.Float32BufferAttribute([0, 1, 0.3, 0, 1, 0.3, 0, 1, 0.3], 3)); blade.setIndex([0, 1, 2]);
   const cols = ['#ffffff', '#ff5b8a', '#ffd02e', '#a66bff', '#ff6a3c'], chunks = [];
+  const r2 = rng(61);                    // later additions draw from here, so the islands stay where they were
   for (let c = 0; c < CHUNKS; c++) {
     const G = new T.Group(), isl = [], trunks = [[], []], falls = [], bag = { leaf: [[], []], pink: [[], []], grass: [[], []], flower: [[], []], cloud: [[], []] }; let R2 = 0; const put = (k) => bag[k][R2].push([M.clone(), C.clone()]);   // [the rest, the big islands on the right], see `trimmed`
     const blob = (k, p, rx, ry, n, size, li) => { for (let i = 0; i < n; i++) { const d = new V(r() * 2 - 1, r() * 2 - 0.7, r() * 2 - 1).normalize(), q = 0.7 + 0.34 * r(), s = size * (0.8 + 0.6 * r()); Q.setFromUnitVectors(F, d.clone().add(new V((r() - 0.5) * 0.9, 0.4 + (r() - 0.5) * 0.9, (r() - 0.5) * 0.9)).normalize()).multiply(new T.Quaternion().setFromAxisAngle(F, r() * 6.28)); M.compose(new V(p.x + d.x * rx * q, p.y + d.y * ry * q, p.z + d.z * rx * q), Q, new V(s, s, s)); C.setScalar(li * (0.66 + 0.34 * (d.y * 0.5 + 0.5)) + 0.1 * r()); put(k); } };
@@ -217,7 +225,8 @@ export async function create(W, H) {
       for (let k = 0; k < nt; k++) { const p = I.at(0.15 + 0.5 * r(), r() * 6.283), h = I.near ? 1.7 + 1.4 * r() : 3 + 2.5 * r(), kind = r() < 0.36 ? 'pink' : 'leaf', g = new T.CylinderGeometry(h * 0.03, h * 0.075, h, 6, 3), a = g.attributes.position, lean = (r() - 0.5) * h * 0.4; for (let j = 0; j < a.count; j++) { const q = a.getY(j) / h + 0.5; a.setX(j, a.getX(j) + lean * q * q); } g.translate(p.x, p.y + h / 2 - 0.15, p.z); g.computeVertexNormals(); trunks[R2].push(g); for (let b = 0; b < 4; b++) { const t = r() * 6.283, d = b ? h * 0.27 : 0; blob(kind, new V(p.x + lean + Math.cos(t) * d, p.y + h + (r() - 0.35) * h * 0.2, p.z + Math.sin(t) * d), h * 0.33, h * 0.24, 17, h * 0.33, kind === 'pink' ? 0.95 : 0.9); } }
       for (let k = 0; k < 3; k++) blob('leaf', I.at(0.6 + 0.3 * r(), r() * 6.283), I.near ? 0.5 : 1.1, I.near ? 0.35 : 0.8, 9, I.near ? 0.6 : 1.3, 0.82);
       if (!I.near) continue;
-      for (let i = 0; i < 420; i++) { M.compose(I.at(Math.sqrt(r()) * 0.985, r() * 6.283), Q.setFromEuler(E.set((r() - 0.5) * 0.9, r() * 6.3, (r() - 0.5) * 0.9)), new V(0.075, 0.2 + 0.24 * r(), 0.3)); C.setHSL(0.215 + 0.06 * r(), 0.68, 0.2 + 0.2 * r()); put('grass'); }
+      for (let i = 0; i < 420; i++) { M.compose(I.at(Math.sqrt(r()) * 0.985, r() * 6.283), Q.setFromEuler(E.set((r() - 0.5) * 0.9, r() * 6.3, (r() - 0.5) * 0.9)), new V(0.06, 0.2 + 0.24 * r(), 0.3)); C.setHSL(0.215 + 0.06 * r(), 0.68, 0.2 + 0.2 * r()); put('grass'); }
+      for (let i = 0; i < 260; i++) { M.compose(I.at(Math.sqrt(r2()) * 0.985, r2() * 6.283), Q.setFromEuler(E.set((r2() - 0.5) * 0.8, r2() * 6.3, (r2() - 0.5) * 0.8)), new V(0.045, 0.12 + 0.2 * r2(), 0.2)); C.setHSL(0.225 + 0.06 * r2(), 0.66, 0.16 + 0.2 * r2()); put('grass'); }
       for (let i = 0; i < 36; i++) { const p = I.at(Math.sqrt(r()) * 0.95, r() * 6.283), s = 0.15 + 0.12 * r(); p.y += 0.2 + 0.12 * r(); M.compose(p, Q.setFromEuler(E.set(-0.9 + (r() - 0.5) * 1.2, (r() - 0.5) * 1.6, 0)), new V(s, s, s)); C.set(cols[Math.floor(noise(p.x * 0.6 + 40, p.z * 0.6 + 90) * 9 + r()) % 5]); put('flower'); }
     }
     R2 = 0; const cl = []; for (let i = 0; i < 9; i++) { const s = 16 + 22 * r(); cl.push([(r() - 0.5) * 150, -12 - 4 * r(), -r() * CHUNK, s]); } for (let i = 0; i < 5; i++) { const s = 10 + 16 * r(); cl.push([(r() < 0.5 ? -1 : 1) * (18 + 50 * r()), -2 + 26 * r(), -r() * CHUNK, s]); }
@@ -232,7 +241,7 @@ export async function create(W, H) {
 
   // ---------- Pipes, boxes, hoops ----------
   const pg = pipeGeo(), plugG = new T.CircleGeometry(0.61, 24); plugG.rotateX(-Math.PI / 2); plugG.translate(0, -1.5, 0);
-  const pipeM = Object.fromEntries([['green', '#1f9a25', 0.05], ['steel', '#4d6a85', 0.2]].map(([k, c, m]) => [k, detail(new T.MeshStandardMaterial({ color: c, roughness: 0.27, metalness: m, side: T.DoubleSide }), nT, PIPE, '.012', 'pipe')])), dark = new T.MeshBasicMaterial({ color: '#041003' });
+  const pipeM = Object.fromEntries([['green', '#25b02c', 0.05], ['steel', '#4d6a85', 0.2]].map(([k, c, m]) => [k, detail(new T.MeshStandardMaterial({ color: c, roughness: 0.27, metalness: m, side: T.DoubleSide }), nT, PIPE, '.012', 'pipe')])), dark = new T.MeshBasicMaterial({ color: '#041003' });
   const bases = [0, 1, 2].map((k) => { const a = island(0, -2.3, 0, 1.75, 3.1, 100 + k, 28).g, b = island(0, 5.5, 0, 2.7, 1.5, 150 + k, 28).g; return [a, b]; });
   const pool = Array.from({ length: 7 }, (_, i) => { const mk = (up) => { const G = new T.Group(), p = new T.Mesh(pg, pipeM.green), d = new T.Mesh(plugG, dark), l = new T.Mesh(bases[i % 3][up], landM); if (up) { p.rotation.x = Math.PI; d.rotation.x = Math.PI; if (up) p.scale.y = 1.9; } p.castShadow = l.castShadow = p.receiveShadow = l.receiveShadow = true; G.add(p, d, l); scene.add(G); return { G, p }; }; return { lo: mk(0), up: mk(1) }; });
   // A sheet of light in each gap: green when you're level with it, amber when you have to move.
@@ -264,15 +273,20 @@ export async function create(W, H) {
   // 0..1 of the picture), tall (picture height in world units) }.
   const meG = new T.Group(), meTex = () => { const t = new T.CanvasTexture(document.createElement('canvas')); t.generateMipmaps = false; t.minFilter = T.LinearFilter; return t; }; scene.add(meG);
   const meU = { a: { value: meTex() }, m: { value: meTex() } }; let meV = -1;
-  { const l = new T.Mesh(island(0, 0, 0, 1.7, 2.8, 207, 40).g, landM); l.receiveShadow = true; meG.add(l); }
+  { const I = island(0, 0, 0, 1.7, 2.8, 207, 72), l = new T.Mesh(I.g, landM); l.receiveShadow = true; meG.add(l);
+    const q = rng(35), n = 5200, g = new T.InstancedMesh(blade, grassM, n); for (let i = 0; i < n; i++) { const k = Math.sqrt(q()) * 0.99, e = smooth(0.35, 1, k); g.setMatrixAt(i, M.compose(I.at(k, q() * 6.283), Q.setFromEuler(E.set((q() - 0.5) * 0.9, q() * 6.3, (q() - 0.5) * 0.9)), new V(0.023, 0.045 + 0.05 * q() + 0.07 * e * q(), 0.09))); g.setColorAt(i, C.setHSL(0.225 + 0.055 * q(), 0.68, 0.17 + 0.2 * q())); } g.receiveShadow = true; g.frustumCulled = false; meG.add(g); }
   const meShade = new T.Mesh(new T.PlaneGeometry(2.5, 2.2), new T.MeshBasicMaterial({ map: cutTex(128, 128, (g) => { const f = g.createRadialGradient(64, 64, 6, 64, 64, 62); f.addColorStop(0, 'rgba(8,24,8,.75)'); f.addColorStop(1, 'rgba(8,24,8,0)'); g.fillStyle = f; g.fillRect(0, 0, 128, 128); }), color: '#081808', transparent: true, depthTest: false, depthWrite: false, fog: false }));
   meShade.rotation.x = -Math.PI / 2; meShade.position.set(0, 0.12, 0.1); meShade.renderOrder = 20; meG.add(meShade);
   const meMan = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: meU, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: 'uniform sampler2D a,m; varying vec2 u; void main(){ float k=smoothstep(.26,.52,texture2D(m,u).a)*min(1.,min(min(u.x,1.-u.x),1.-u.y)*60.); if(k<.01) discard; vec3 c=texture2D(a,u).rgb*1.08; float l=dot(c,vec3(.3,.59,.11)); gl_FragColor=vec4(mix(vec3(l),c,1.12),k); }' }));
+    // The mask is coarse: smooth it, cut a touch inside, take the edge's colour from further in (no rim of the room), sharpen the picture a little.
+    fragmentShader: `uniform sampler2D a,m; varying vec2 u; float M(vec2 o){ return texture2D(m,u+o).a; }
+void main(){ vec2 e=1.6/vec2(textureSize(m,0)), p=1./vec2(textureSize(a,0)); float r=M(vec2(e.x,0.)), l=M(vec2(-e.x,0.)), t=M(vec2(0.,e.y)), b=M(vec2(0.,-e.y)), q=(M(vec2(0.))*2.+r+l+t+b+.5*(M(e)+M(-e)+M(vec2(e.x,-e.y))+M(vec2(-e.x,e.y))))/8.;
+float k=smoothstep(.34,.58,q)*min(1.,min(min(u.x,1.-u.x),1.-u.y)*60.); if(k<.01) discard; vec2 g=vec2(r-l,t-b); float s=length(g); vec2 w=u+(s>.02?g/s*e*2.6*(1.-smoothstep(.55,.95,q)):vec2(0.));
+vec3 c=texture2D(a,w).rgb, f=.25*(texture2D(a,w+vec2(p.x,0.)).rgb+texture2D(a,w-vec2(p.x,0.)).rgb+texture2D(a,w+vec2(0.,p.y)).rgb+texture2D(a,w-vec2(0.,p.y)).rgb); c=clamp(c+(c-f)*.7,0.,1.)*1.08; gl_FragColor=vec4(mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.12),k); }` }));
   meMan.renderOrder = 21; meMan.frustumCulled = false; meG.add(meMan);
   { // tufts over the hands and feet, where a cut-out is always ragged
-    const r = rng(77), n = 180, m = grassM.clone(), g = new T.InstancedMesh(blade, m, n), Q = new T.Quaternion(), U = new V(0, 1, 0), C = new T.Color(); m.onBeforeCompile = grassM.onBeforeCompile; m.transparent = true; m.depthTest = false;
-    for (let i = 0; i < n; i++) { Q.setFromAxisAngle(U, r() * 6.28); g.setMatrixAt(i, new T.Matrix4().compose(new V((i % 2 ? 0.86 : -0.86) + (r() - 0.5) * 0.36, -0.02, 0.98 + r() * 0.3), Q, new V(0.17, 0.09 + r() * 0.1, 0.17))); g.setColorAt(i, C.setHSL(0.25 + r() * 0.05, 0.7, 0.1 + r() * 0.07)); }
+    const r = rng(77), n = 1000, m = grassM.clone(), g = new T.InstancedMesh(blade, m, n), Q = new T.Quaternion(), U = new V(0, 1, 0), C = new T.Color(); m.onBeforeCompile = grassM.onBeforeCompile; m.customProgramCacheKey = grassM.customProgramCacheKey; m.transparent = true; m.depthTest = false;
+    for (let i = 0; i < n; i++) { Q.setFromAxisAngle(U, r() * 6.28); g.setMatrixAt(i, new T.Matrix4().compose(new V((i % 2 ? 0.74 : -0.74) + (r() + r() - 1) * 0.42, -0.03, 0.98 + r() * 0.3), Q, new V(0.028, 0.08 + r() * 0.13, 0.16))); g.setColorAt(i, C.setHSL(0.225 + r() * 0.055, 0.68, 0.17 + r() * 0.2)); }
     g.renderOrder = 22; g.frustumCulled = false; meG.add(g);
   }
   function takeMe(me) {                    // new camera picture and mask -> textures
@@ -309,10 +323,12 @@ export async function create(W, H) {
   const things = Array.from({ length: 4 }, () => { const b = new T.Mesh(boxG, boxM), h = new T.Mesh(hoopG, hoopM); b.castShadow = h.castShadow = true; scene.add(b, h); return { b, h }; });
 
   let cm = null; const texS = featherTex(false), texL = featherTex(true), holder = new T.Group(), ghostH = new T.Group(); scene.add(holder, ghostH); let bird = null, look = null, ghost = null, phase = 0, last = 0, quality = -1, cw = 0, ch = 0, fallT = 0;
-  const QUAL = [[1, true], [0.8, true], [0.66, false], [0.5, false]];   // share of the full size, shadows
+  // Size against the game's 720 units (1.5 = 1080 wide, the size clips are saved at) and shadow map size (0 = off).
+  const QUAL = [[1.5, 2048], [1.25, 1024], [1, 1024], [0.8, 1024], [0.66, 0], [0.5, 0]];
   const v = new V(), api = {
     canvas, lowest: QUAL.length - 1, get quality() { return quality; }, info: R.info,
-    setQuality(q) { q = clamp(q, 0, QUAL.length - 1); if (q === quality) return; quality = q; cw = 0; const sh = QUAL[q][1]; if (sun.castShadow !== sh) { sun.castShadow = sh; } },
+    setQuality(q) { q = clamp(q, 0, QUAL.length - 1); if (q === quality) return; quality = q; cw = 0; const sh = QUAL[q][1]; sun.castShadow = !!sh; if (sh && sun.shadow.mapSize.x !== sh) { sun.shadow.mapSize.set(sh, sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } },
+    get size() { return QUAL[quality][0]; },
     // s: { W, H, unit, now (s), dist (px scrolled), x, y, vy, tilt, state, pipes, extras, look, heat, ghostY, ground, stage }
     render(s) {
       if (side) setSide(false);

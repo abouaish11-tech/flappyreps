@@ -119,6 +119,12 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   **Push-ups in the middle** (2026-12-31, the user's ask, phones/upright only): `VIEW.mid` in `view3d.js`, on when script.js passes `mid` (mode pushup): the player's
   island in the centre, the picture moved up (`up`) so the bird passes above their head and low gaps show over the shoulder; further up, the bird covers the score.
   The camera window (slow phones) is centred too. Squats stay lower left. Bench: `marketing/3d-mockups/middle.js` (layouts side by side).
+  **Picture quality** (2026-12-31, the user's ask: sharper 3D in the videos): in 3D the canvas has `res` real pixels per game unit (`setRes()`, 1.5 = 1080 wide; layout and
+  speeds stay in units of 720), three.js draws at `QUAL[quality][0]` (1.5 / 1.25 / 1 / ...) and clips are saved at 1080x1920, 10 Mbps, H.264 High if the phone has it (`setClipRes()`, fixed
+  per recording); 2D stays 720x1280 at 4 Mbps. `tune3D()` steps down on slow phones (countdown included), and a tracker slower than `CUT_SLOW_MS` first gets a smaller picture, only then
+  loses the cut-out. The player's picture is used at the camera's size (was shrunk to 800 px), its mask smoothed and its edge recoloured from inside (no rim of the room). Leaves, feathers and flowers use
+  `alphaToCoverage`: fill black before drawing the WebGL canvas, those edges are a touch see-through. Colours: `NeutralToneMapping` (ACES greyed the sky and grass). Cost on the M2 with the tracker: ~38 fps against 40-44 before; `tune3D()` leaves the large sizes only above 26 ms a frame and if a step really helps.
+  Benches: `marketing/3d-mockups/quality.js` (old against new, 1080x1920). `canvas.width` is no longer in game units: divide by `res`.
   **Plank in 3D** (2026-12-31, the user's pick of mock-ups: on the small island a planking body was tiny and cut off, and videos lost viewers): set up like
   2D, the player across the whole screen at the size the camera sees them, cut out and lying on a wide island, 3D bird and pipes in front, side-on.
   `renderPlank3D()` + `lieRect()` in script.js, `renderSide()` in `view3d.js`: world first, then `clearDepth` and the player, bird and pipes with a camera where one game
@@ -301,8 +307,7 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
     palettes (yellow → orange → red, frames in `FR.oh`), grey pixel smoke pours off its back
     (`run.smoke`, `drawSmoke()` merges puffs on a low-res layer with a checker dither as they fade),
     sparks fly from HOT, and at OVERHEAT the screen edges glow red (`drawOverheatHaze()`) and the bird
-    sags and rattles. A thermometer on the right edge (`drawThermo()`) fills with it; the rep count
-    sits under the score. Crossing 0.45 shows the OVERHEATING! banner; recovering shows SECOND WIND.
+    sags and rattles. A thermometer on the right edge (`drawThermo()`) fills with it; crossing 0.45 shows the OVERHEATING! banner; recovering shows SECOND WIND.
     Cosmetic only, never changes difficulty.
   - Boss pipes: every 25th pipe in solo push-up/squat play, alternating a sliding gap
     (`boss: 'slide'`) and a 2.6× wide pipe set low (`boss: 'wide'`), steel theme with hazard
@@ -337,8 +342,8 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   - Mid-run moments (`onPoint()`): NEW BEST! once per run when the score passes the stored best (≥ 3),
     SIX SEVEN! at 67 (the user's "until I score 67" video series), milestone banners say just the
     score ("25!", not "25 REPS!", since the score counts pipes). Solo only; BOSS BEATEN keeps priority.
-  - Game-over card = stats card (reps, full range, slowdown rep, peak heat, daily best,
-    PLAY FREE AT FLAPPYREPS.COM); the recorder keeps 2.6 s of it at the end of each clip.
+  - Game over shows just GAME OVER, the score and PLAY AT FLAPPYREPS.COM, no card of numbers, and the top of the screen shows only the score, no rep count (both 2026-12-31, the user's ask).
+    The recorder keeps 2.6 s of it at the end of each clip. Reps are still counted (skins, heat, FULL REP popups, races).
 - After a run: the game-over card stays for `OVER_MS` (30 s) with a countdown; the
   `#againbar` PLAY AGAIN button, a tap on the canvas, or Space restarts sooner (all
   call `toReady()`, which then runs the normal ready→countdown flow).
