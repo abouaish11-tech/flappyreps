@@ -56,7 +56,7 @@ window.FRAnalytics = (() => {
     cameraDenied: () => track('camera_denied'),
     paywallShown: () => track('paywall_shown'),
     checkoutOpen: () => track('checkout_open'), // pressed the buy button, Polar's checkout opens
-    // Paywall A/B test (paywall.js): ab1_<a|b>_<visit|try|play|paywall|buy|paid>, one event name per group and step
+    // Paywall A/B test (paywall.js): ab1_<a|b>_<visit|try|camera|nocam|notrack|seen|play|finish|again|paywall|buy|paid>, one event name per group and step
     // so the dashboard can count people without a new GA dimension.
     ab: (group, step) => track(`ab1_${group}_${step}`),
     quit: (mode) => track('quit', { mode }),

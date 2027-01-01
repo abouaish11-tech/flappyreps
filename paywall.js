@@ -75,6 +75,11 @@ window.Paywall = (() => {
     try { if (window.FRAnalytics) FRAnalytics.ab(group, step); } catch { /* never block the game */ }
   }
 
+  // Steps the game reports (script.js): camera, nocam (blocked), notrack (camera on, tracker failed), seen, finish, again. "again" = pressed Play after having played a game.
+  const PLAYED_KEY = PAYWALL.ab.key + '-played';
+  function step(name) { if (enabled() && !unlocked()) abTrack(name); }
+  function pressedPlay() { try { if (localStorage.getItem(PLAYED_KEY)) step('again'); } catch { /* storage blocked */ } }
+
   // ---------- entitlement ----------
   function unlocked() {
     if (!lic || !lic.key || lic.status !== 'active') return false;
@@ -94,7 +99,7 @@ window.Paywall = (() => {
   function isProMode(mode) { return enabled() && !unlocked() && gate() === 'modes' && !PAYWALL.freeModes.includes(mode); }
   function noteStart() {
     if (!enabled()) return;
-    if (!unlocked()) abTrack('play');
+    if (!unlocked()) { abTrack('play'); if (group && !abForced) try { localStorage.setItem(PLAYED_KEY, '1'); } catch { /* storage blocked */ } }
     const s = starts(); s.count += 1; try { save(STARTS_KEY, s); } catch { /* storage full or blocked */ }
   }
   function runsLeft() { return Math.max(0, PAYWALL.freeRuns - starts().count); }
@@ -241,5 +246,5 @@ window.Paywall = (() => {
   }
   document.addEventListener('DOMContentLoaded', mount);
 
-  return { config: PAYWALL, enabled, unlocked, canPlay, isProMode, noteStart, runsLeft, group, show, hide, activate, revalidate, forget };
+  return { config: PAYWALL, enabled, unlocked, canPlay, isProMode, noteStart, step, pressedPlay, runsLeft, group, show, hide, activate, revalidate, forget };
 })();

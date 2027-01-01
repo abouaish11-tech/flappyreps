@@ -324,8 +324,9 @@
   let frameSource = null;          // offline render: an image/canvas drawn instead of the video element
   let poseReady = false;           // true once the MediaPipe graph has finished loading
 
+  let camOn = false;   // this start got a picture from the camera (so a failure after it is the tracker's)
   async function startCamera() {
-    camPhase = 'starting';
+    camPhase = 'starting'; camOn = false;
     setStatus('starting camera… allow access');
     if (SRC_PARAM) {
       video.src = SRC_PARAM; video.loop = true; video.muted = true;
@@ -337,7 +338,8 @@
         audio: false,
         video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
       });
-      video.srcObject = stream;
+      video.srcObject = stream; camOn = true;
+      abStep('camera');
       await new Promise((res) => (video.onloadedmetadata = res));
       await video.play();
     }
@@ -349,6 +351,7 @@
     if (typeof Pose === 'undefined') {
       camPhase = 'failed';
       setStatus('pose model failed to load — keys only', 'bad');
+      abStep('notrack');
       return;
     }
     camPhase = 'model';
@@ -1404,6 +1407,9 @@
     resetExtras();
     ghostRec = null; ghostShowY = null;
   }
+  // Paywall test: how far people get between pressing Play and playing (solo only, counted in paywall.js).
+  const abStep = (name) => { if (window.Paywall && !duel.on) Paywall.step(name); };
+  const playAgain = () => { if (window.Paywall && !duel.on) Paywall.pressedPlay(); toReady(); };
   let pwNagged = false;                  // the paywall already came up after a free game
   function toCountdown() {
     pwNagged = false;
@@ -1432,6 +1438,7 @@
     if (duel.on) { onHit(); duelFinishRun(); return; }
     score += run.bonus; run.bonus = 0;   // hoop points still counting up
     if (window.FRAnalytics) FRAnalytics.runEnd(mode, score);
+    abStep('finish');
     againBar.hidden = false;
     onHit();
     if (score > best) { best = score; localStorage.setItem(bestKey(), String(best)); }
@@ -1546,6 +1553,7 @@
     if (state !== 'playing') groundX += W * IDLE_SCROLL_FRAC * dt;
 
     if (state === 'ready') {
+      if (seen) abStep('seen');
       // Hands-free start: once a body is in frame, wait for one visible rep (or a short hold for plank).
       const pwOpen = !!(window.Paywall && document.getElementById('paywall') && !document.getElementById('paywall').hidden);
       if ((seen || keyboardY !== null) && !boardOpen && !pwOpen) {
@@ -3220,11 +3228,11 @@
     if (e.target instanceof HTMLInputElement) { if (e.key === 'Escape') closeBoard(); return; }
     if (e.key === 'ArrowUp') { nudge(-1); e.preventDefault(); }
     if (e.key === 'ArrowDown') { nudge(1); e.preventDefault(); }
-    if (e.key === ' ') { ensureAudio(); if (state === 'over' && !duel.on) toReady(); e.preventDefault(); }
+    if (e.key === ' ') { ensureAudio(); if (state === 'over' && !duel.on) playAgain(); e.preventDefault(); }
     if (e.key === 'Escape') { if (boardOpen) closeBoard(); else if (intro.hidden) quitToMenu(); }
     if (e.key === 'l' || e.key === 'L') { boardOpen ? closeBoard() : openBoard(); }
   });
-  canvas.addEventListener('pointerdown', () => { ensureAudio(); if (state === 'over' && !duel.on) toReady(); });
+  canvas.addEventListener('pointerdown', () => { ensureAudio(); if (state === 'over' && !duel.on) playAgain(); });
 
   modeBtn.addEventListener('click', () => setMode(MODE_ORDER[(MODE_ORDER.indexOf(mode) + 1) % MODE_ORDER.length]));
   modeButtons.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -3250,7 +3258,7 @@
   if (!canRecord) shareBar.hidden = true;
 
   document.getElementById('quit').addEventListener('click', () => { ensureAudio(); quitToMenu(); });
-  document.getElementById('again').addEventListener('click', () => { ensureAudio(); if (state === 'over') toReady(); });
+  document.getElementById('again').addEventListener('click', () => { ensureAudio(); if (state === 'over') playAgain(); });
 
   muteBtn.addEventListener('click', () => {
     muted = !muted;
@@ -3262,12 +3270,14 @@
   startBtn.addEventListener('click', () => {
     ensureAudio();
     daily.on = DAILY_URL;
+    if (window.Paywall) Paywall.pressedPlay();
     if (window.Paywall && !Paywall.canPlay(mode)) { Paywall.show(); return; }
     enterGame();
   });
   document.getElementById('intro-daily').addEventListener('click', () => {
     ensureAudio();
     daily.on = true;
+    if (window.Paywall) Paywall.pressedPlay();
     if (window.Paywall && !Paywall.canPlay(mode)) { Paywall.show(); return; }
     enterGame();
   });
@@ -3316,6 +3326,7 @@
     } catch (err) {
       console.error(err);
       if (window.FRAnalytics) FRAnalytics.cameraDenied();
+      abStep(camOn ? 'notrack' : 'nocam');
       camPhase = 'failed';
       setStatus('camera blocked — use ↑ ↓ keys', 'bad');
     }

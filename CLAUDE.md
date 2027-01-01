@@ -231,7 +231,9 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   Cancelling (2026-12-31): "Manage or cancel subscription" links to `portalUrl` (Polar, email sign-in) sit at the bottom of the homepage, on the payment screen and in the FAQ (home + `/faq/`).
   **Paywall A/B test "ab1" (live 2026-12-30, the user's ask):** `PAYWALL.ab`; each browser gets a random 50/50 group kept in
   `pushup-bird-ab1`: a = paywall on the first Play (`gate`), b = `freeRuns` (1) a day first (`gate()` returns 'runs'). Buyers,
-  `?paywall=0/1` and `?ab=a|b` (preview) aren't counted. Events `ab1_<a|b>_<visit|try|play|paywall|buy|paid>`, one per page load;
+  `?paywall=0/1` and `?ab=a|b` (preview) aren't counted. Events `ab1_<a|b>_<visit|try|camera|nocam|notrack|seen|play|finish|again|paywall|buy|paid>`, one per page load
+  (camera steps, finish and again since 2026-12-31, via `abStep()`; `play` = the countdown started, so after the camera, being seen and the 2 warm-up reps;
+  `again` = a real press of Play after having played, not the automatic return after 30 s; bench `abcamera.js`);
   the dashboard's Website tab compares people per step (`ab_test()` in its `site_ga4.py`) and calls it at 250 visitors on
   "pressed a buy button per visitor". Don't change prices or the paywall while it runs. To end it: `ab.on = false` and put the winner
   in `gate`. After a free game, closing the paywall goes back to the menu (`pwNagged`). Bench: `abtest.js [chrome|webkit]`.
