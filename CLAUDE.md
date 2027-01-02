@@ -224,7 +224,7 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   setting "Prevent trial abuse" is on, one trial per email/card; the checkout link has no trial override); and
   **Lifetime** "Flappy Reps Lifetime" (`productId` f7dbb931-d5da-4b2c-ae20-d346d391cb9b, $29.99 one-time since 2026-12-26, was $24.99, and $19.99 until 2026-12-23),
   which grants the same "Flappy Reps Pro" License Keys benefit (no expiry; never revoked on a one-time order).
-  **Currencies** (2027-01-02, the user's ask): each Polar product also has EUR and GBP prices (same numbers as USD), CAD (2.99 / 6.99 / 39.99) and INR (79 / 199 / 999, cheaper on purpose), and the checkout picks by the buyer's country;
+  **Currencies** (2027-01-02, the user's ask): each Polar product also has EUR and GBP prices (same numbers as USD), CAD (2.99 / 6.99 / 39.99) and INR (60 / 139 / 699, cheaper on purpose; 60 is Polar's minimum, below it saving fails with a misleading "valid UUID" error), and the checkout picks by the buyer's country;
   the boxes show the matching one from the device's time zone (`currency` in `paywall.js`, `price: {usd, eur, gbp, cad, inr}`, `?cur=inr` etc. previews; tax is added on top in the US, Canada and India, included elsewhere). Everyone else gets USD. Change prices in both places.
   `gate` is `'all'` since 2026-12-19 (the user's call: no free play; the ✕ stays so players can go back to
   the menu, and the site copy/JSON-LD/llms.txt say it is a paid game, no free offer). Other options: `'runs'`

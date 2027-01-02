@@ -26,9 +26,9 @@ window.Paywall = (() => {
     portalUrl: 'https://polar.sh/flappy-reps/portal', // "forgot your key?" — customers look it up by email
     orgId: 'e4541c72-92a0-438a-97bc-f78a40cbc191',     // Polar organization id ("Flappy Reps")
     tiers: [
-      { name: 'Day Pass', price: { usd: '$1.99', eur: '€1.99', gbp: '£1.99', cad: 'C$2.99', inr: '₹79' }, note: '24 hours', productId: '2778d57c-87c5-4157-88ff-6f6965919b00' },
-      { name: 'Monthly', price: { usd: '$4.99', eur: '€4.99', gbp: '£4.99', cad: 'C$6.99', inr: '₹199' }, note: 'per month', badge: '2 DAYS FREE', productId: '5a037755-d0a1-499a-821f-bcf637ebb3c4' },
-      { name: 'Lifetime', price: { usd: '$29.99', eur: '€29.99', gbp: '£29.99', cad: 'C$39.99', inr: '₹999' }, note: 'pay once, forever', productId: 'f7dbb931-d5da-4b2c-ae20-d346d391cb9b' },   // one-time; grants the Pro license key (never expires)
+      { name: 'Day Pass', price: { usd: '$1.99', eur: '€1.99', gbp: '£1.99', cad: 'C$2.99', inr: '₹60' }, note: '24 hours', productId: '2778d57c-87c5-4157-88ff-6f6965919b00' },
+      { name: 'Monthly', price: { usd: '$4.99', eur: '€4.99', gbp: '£4.99', cad: 'C$6.99', inr: '₹139' }, note: 'per month', badge: '2 DAYS FREE', productId: '5a037755-d0a1-499a-821f-bcf637ebb3c4' },
+      { name: 'Lifetime', price: { usd: '$29.99', eur: '€29.99', gbp: '£29.99', cad: 'C$39.99', inr: '₹699' }, note: 'pay once, forever', productId: 'f7dbb931-d5da-4b2c-ae20-d346d391cb9b' },   // one-time; grants the Pro license key (never expires)
     ],
     gate: 'all',                          // 'runs' | 'modes' | 'all' — 'all' since 2026-12-19: no free runs
     freeRuns: 1,                          // per day, when gate is 'runs'
