@@ -26,9 +26,9 @@ window.Paywall = (() => {
     portalUrl: 'https://polar.sh/flappy-reps/portal', // "forgot your key?" — customers look it up by email
     orgId: 'e4541c72-92a0-438a-97bc-f78a40cbc191',     // Polar organization id ("Flappy Reps")
     tiers: [
-      { name: 'Day Pass', price: '$1.99', note: '24 hours', productId: '2778d57c-87c5-4157-88ff-6f6965919b00' },
-      { name: 'Monthly', price: '$4.99', note: 'per month', badge: '2 DAYS FREE', productId: '5a037755-d0a1-499a-821f-bcf637ebb3c4' },
-      { name: 'Lifetime', price: '$29.99', note: 'pay once, forever', productId: 'f7dbb931-d5da-4b2c-ae20-d346d391cb9b' },   // one-time; grants the Pro license key (never expires)
+      { name: 'Day Pass', price: { usd: '$1.99', eur: '€1.99', gbp: '£1.99' }, note: '24 hours', productId: '2778d57c-87c5-4157-88ff-6f6965919b00' },
+      { name: 'Monthly', price: { usd: '$4.99', eur: '€4.99', gbp: '£4.99' }, note: 'per month', badge: '2 DAYS FREE', productId: '5a037755-d0a1-499a-821f-bcf637ebb3c4' },
+      { name: 'Lifetime', price: { usd: '$29.99', eur: '€29.99', gbp: '£29.99' }, note: 'pay once, forever', productId: 'f7dbb931-d5da-4b2c-ae20-d346d391cb9b' },   // one-time; grants the Pro license key (never expires)
     ],
     gate: 'all',                          // 'runs' | 'modes' | 'all' — 'all' since 2026-12-19: no free runs
     freeRuns: 1,                          // per day, when gate is 'runs'
@@ -47,6 +47,21 @@ window.Paywall = (() => {
   const qs = new URLSearchParams(location.search);
   const forced = qs.get('paywall');
   const enabled = () => (forced === '1' ? true : forced === '0' ? false : PAYWALL.enabled);
+
+  // ---------- currency ----------
+  // Since 2027-01-02 each Polar product has USD, EUR and GBP prices and its checkout picks one from the buyer's country.
+  // The boxes show the same one, guessed from the device's time zone (no lookup, nothing sent). Keep `price` in step with
+  // Polar. ?cur=usd|eur|gbp previews one.
+  const EURO_ZONES = ('Europe/Amsterdam Europe/Athens Europe/Berlin Europe/Bratislava Europe/Brussels Europe/Dublin Europe/Helsinki Europe/Lisbon ' +
+    'Europe/Ljubljana Europe/Luxembourg Europe/Madrid Europe/Malta Europe/Mariehamn Europe/Paris Europe/Riga Europe/Rome Europe/Sofia Europe/Tallinn ' +
+    'Europe/Vienna Europe/Vilnius Europe/Zagreb Europe/Nicosia Asia/Nicosia Africa/Ceuta Atlantic/Azores Atlantic/Canary Atlantic/Madeira').split(' ');
+  const currency = (() => {
+    if (/^(usd|eur|gbp)$/.test(qs.get('cur') || '')) return qs.get('cur');
+    try {
+      const z = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      return z === 'Europe/London' ? 'gbp' : EURO_ZONES.includes(z) ? 'eur' : 'usd';
+    } catch { return 'usd'; }
+  })();
 
   // ---------- storage ----------
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -205,7 +220,7 @@ window.Paywall = (() => {
       for (const t of PAYWALL.tiers) {
         const box = document.createElement('button'); box.type = 'button'; box.className = 'pw-tier' + (t.badge ? ' has-badge' : '');
         if (t.badge) { const bd = document.createElement('i'); bd.textContent = t.badge; box.appendChild(bd); }
-        for (const [tag, txt] of [['em', t.name], ['b', t.price], ['span', t.note]]) { const n = document.createElement(tag); n.textContent = txt; box.appendChild(n); }
+        for (const [tag, txt] of [['em', t.name], ['b', t.price[currency]], ['span', t.note]]) { const n = document.createElement(tag); n.textContent = txt; box.appendChild(n); }
         box.addEventListener('click', () => openCheckout(t.productId));
         tiersEl.appendChild(box);
       }

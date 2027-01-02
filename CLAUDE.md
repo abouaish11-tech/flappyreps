@@ -224,6 +224,8 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   setting "Prevent trial abuse" is on, one trial per email/card; the checkout link has no trial override); and
   **Lifetime** "Flappy Reps Lifetime" (`productId` f7dbb931-d5da-4b2c-ae20-d346d391cb9b, $29.99 one-time since 2026-12-26, was $24.99, and $19.99 until 2026-12-23),
   which grants the same "Flappy Reps Pro" License Keys benefit (no expiry; never revoked on a one-time order).
+  **Currencies** (2027-01-02, the user's ask): each Polar product also has EUR and GBP prices (same numbers as USD) and the checkout picks by the buyer's country;
+  the boxes show the matching one from the device's time zone (`currency` in `paywall.js`, `price: {usd, eur, gbp}`, `?cur=eur|gbp|usd` previews). Everyone else gets USD. Change prices in both places.
   `gate` is `'all'` since 2026-12-19 (the user's call: no free play; the ✕ stays so players can go back to
   the menu, and the site copy/JSON-LD/llms.txt say it is a paid game, no free offer). Other options: `'runs'`
   (`freeRuns` per day, counted in `pushup-bird-starts`; was 1 free run a day until 2026-12-19) or `'modes'`
@@ -233,6 +235,7 @@ served with `python3 -m http.server 8766` (config name "pushupbird" in
   `pushup-bird-ab1`: a = paywall on the first Play (`gate`), b = `freeRuns` (1) a day first (`gate()` returns 'runs'). Buyers,
   `?paywall=0/1` and `?ab=a|b` (preview) aren't counted. Events `ab1_<a|b>_<visit|try|camera|nocam|notrack|seen|play|finish|again|paywall|buy|paid>`, one per page load
   (camera steps, finish and again since 2026-12-31, via `abStep()`; `play` = the countdown started, so after the camera, being seen and the 2 warm-up reps;
+  the count was restarted on 2027-01-02 when the EUR/GBP prices went live, `AB_FROM` in `site_ga4.py`;
   `again` = a real press of Play after having played, not the automatic return after 30 s; bench `abcamera.js`);
   the dashboard's Website tab compares people per step (`ab_test()` in its `site_ga4.py`) and calls it at 250 visitors on
   "pressed a buy button per visitor". Don't change prices or the paywall while it runs. To end it: `ab.on = false` and put the winner
