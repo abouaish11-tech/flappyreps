@@ -535,7 +535,9 @@ body.in-intro #stage .pill { display: none; }
   background: #2f6b1b; color: #fff; padding: 4px 6px;
 }
 .pw-tier em { display: block; font: 8px/1.2 var(--font); font-style: normal; margin-bottom: 5px; opacity: 0.8; }
-.pw-tier b { display: block; font: 14px/1 var(--font); }
+.pw-tier b { display: block; font: 14px/1 var(--font); font-size: min(14px, 3.6vw); }
+@media (max-width: 340px) { .pw-tier b { font-size: 10px; } }
+.pw-tiers.cad b { font-size: min(11px, 2.9vw); line-height: 14px; }   /* "C$39.99" is a character longer */
 .pw-tier span { display: block; font: 10px/1.3 var(--body); opacity: 0.75; margin-top: 3px; }
 .pw-tiers { margin-top: 18px; }
 .unlocked .pw-tiers { display: none; }

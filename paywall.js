@@ -26,9 +26,9 @@ window.Paywall = (() => {
     portalUrl: 'https://polar.sh/flappy-reps/portal', // "forgot your key?" — customers look it up by email
     orgId: 'e4541c72-92a0-438a-97bc-f78a40cbc191',     // Polar organization id ("Flappy Reps")
     tiers: [
-      { name: 'Day Pass', price: { usd: '$1.99', eur: '€1.99', gbp: '£1.99' }, note: '24 hours', productId: '2778d57c-87c5-4157-88ff-6f6965919b00' },
-      { name: 'Monthly', price: { usd: '$4.99', eur: '€4.99', gbp: '£4.99' }, note: 'per month', badge: '2 DAYS FREE', productId: '5a037755-d0a1-499a-821f-bcf637ebb3c4' },
-      { name: 'Lifetime', price: { usd: '$29.99', eur: '€29.99', gbp: '£29.99' }, note: 'pay once, forever', productId: 'f7dbb931-d5da-4b2c-ae20-d346d391cb9b' },   // one-time; grants the Pro license key (never expires)
+      { name: 'Day Pass', price: { usd: '$1.99', eur: '€1.99', gbp: '£1.99', cad: 'C$2.99', inr: '₹79' }, note: '24 hours', productId: '2778d57c-87c5-4157-88ff-6f6965919b00' },
+      { name: 'Monthly', price: { usd: '$4.99', eur: '€4.99', gbp: '£4.99', cad: 'C$6.99', inr: '₹199' }, note: 'per month', badge: '2 DAYS FREE', productId: '5a037755-d0a1-499a-821f-bcf637ebb3c4' },
+      { name: 'Lifetime', price: { usd: '$29.99', eur: '€29.99', gbp: '£29.99', cad: 'C$39.99', inr: '₹999' }, note: 'pay once, forever', productId: 'f7dbb931-d5da-4b2c-ae20-d346d391cb9b' },   // one-time; grants the Pro license key (never expires)
     ],
     gate: 'all',                          // 'runs' | 'modes' | 'all' — 'all' since 2026-12-19: no free runs
     freeRuns: 1,                          // per day, when gate is 'runs'
@@ -49,17 +49,21 @@ window.Paywall = (() => {
   const enabled = () => (forced === '1' ? true : forced === '0' ? false : PAYWALL.enabled);
 
   // ---------- currency ----------
-  // Since 2027-01-02 each Polar product has USD, EUR and GBP prices and its checkout picks one from the buyer's country.
+  // Since 2027-01-02 each Polar product has USD, EUR, GBP, CAD and INR prices and its checkout picks one from the buyer's country.
   // The boxes show the same one, guessed from the device's time zone (no lookup, nothing sent). Keep `price` in step with
-  // Polar. ?cur=usd|eur|gbp previews one.
+  // Polar. ?cur=usd|eur|gbp|cad|inr previews one.
   const EURO_ZONES = ('Europe/Amsterdam Europe/Athens Europe/Berlin Europe/Bratislava Europe/Brussels Europe/Dublin Europe/Helsinki Europe/Lisbon ' +
     'Europe/Ljubljana Europe/Luxembourg Europe/Madrid Europe/Malta Europe/Mariehamn Europe/Paris Europe/Riga Europe/Rome Europe/Sofia Europe/Tallinn ' +
     'Europe/Vienna Europe/Vilnius Europe/Zagreb Europe/Nicosia Asia/Nicosia Africa/Ceuta Atlantic/Azores Atlantic/Canary Atlantic/Madeira').split(' ');
+  const CANADA_ZONES = ('America/Toronto America/Vancouver America/Edmonton America/Winnipeg America/Halifax America/Regina America/St_Johns America/Montreal ' +
+    'America/Moncton America/Glace_Bay America/Goose_Bay America/Swift_Current America/Whitehorse America/Yellowknife America/Iqaluit America/Thunder_Bay ' +
+    'America/Nipigon America/Rainy_River America/Atikokan America/Dawson America/Dawson_Creek America/Fort_Nelson America/Creston America/Inuvik ' +
+    'America/Cambridge_Bay America/Rankin_Inlet America/Resolute America/Pangnirtung America/Blanc-Sablon America/Coral_Harbour').split(' ');
   const currency = (() => {
-    if (/^(usd|eur|gbp)$/.test(qs.get('cur') || '')) return qs.get('cur');
+    if (/^(usd|eur|gbp|cad|inr)$/.test(qs.get('cur') || '')) return qs.get('cur');
     try {
       const z = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      return z === 'Europe/London' ? 'gbp' : EURO_ZONES.includes(z) ? 'eur' : 'usd';
+      return z === 'Europe/London' ? 'gbp' : EURO_ZONES.includes(z) ? 'eur' : CANADA_ZONES.includes(z) ? 'cad' : /^Asia\/(Kolkata|Calcutta)$/.test(z) ? 'inr' : 'usd';
     } catch { return 'usd'; }
   })();
 
@@ -215,6 +219,7 @@ window.Paywall = (() => {
     el.why = el.root.querySelector('.pw-why');
     el.status = el.root.querySelector('.pw-status');
     const tiersEl = el.root.querySelector('.pw-tiers');
+    if (tiersEl) tiersEl.classList.add(currency);   // .cad has smaller figures
     if (tiersEl) {                        // one box per plan; a badge (the Monthly trial) sits on top of its box
       tiersEl.textContent = '';
       for (const t of PAYWALL.tiers) {
